@@ -1,0 +1,93 @@
+name: Doffin anbudsmonitor
+
+on:
+  schedule:
+    - cron: '15 8 * * 1-5'
+      timezone: Europe/Oslo
+  workflow_dispatch:
+    inputs:
+      send_email:
+        description: Send rapporten til konfigurert mottaker
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doffin-delivery
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || vars.ENABLE_DELIVERY == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      LIVE: ${{ (github.event_name == 'schedule' || inputs.send_email) && vars.ENABLE_DELIVERY == 'true' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: ''
+      - name: Installer og test med syntetiske data
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+
+      - name: Hent rapport uten e-post
+        if: env.LIVE != 'true'
+        env:
+          DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
+        run: python main.py --dry-run
+
+      - name: Gjenopprett kryptert leveringshistorikk
+        if: env.LIVE == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: delivery.gpg
+          key: deliveries-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            deliveries-v1-
+
+      - name: Les tidligere leveringer
+        if: env.LIVE == 'true'
+        env:
+          STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
+        run: |
+          test -n "$STATE_PASSWORD" || { echo "STATE_PASSWORD mangler."; exit 1; }
+          mkdir -p state
+          if test -f delivery.gpg; then
+            printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output state/delivery.json --decrypt delivery.gpg
+          else
+            echo "Ingen tidligere cache. Bruker konfigurert etterslepsvindu."
+          fi
+
+      - name: Hent og send rapporten
+        if: env.LIVE == 'true'
+        env:
+          DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.mail.yahoo.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '465' }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: python main.py --send
+
+      - name: Krypter leveringshistorikken
+        if: env.LIVE == 'true'
+        env:
+          STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
+        run: |
+          printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json
+
+      - name: Behold kryptert historikk til neste kjøring
+        if: env.LIVE == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: delivery.gpg
+          key: deliveries-v1-${{ github.run_id }}-${{ github.run_attempt }}

@@ -1,0 +1,7 @@
+<!doctype html><html lang="nb"><body style="font:15px Arial,sans-serif;color:#213e34">
+<h1 style="font-size:24px">Doffin · Anbudsrapport</h1><p>{{ r.focus|dato }} – {{ r.end|dato }}</p>
+<p>{{ summary }}</p>{% for error in r.errors %}<p>{{ error }}</p>{% endfor %}
+{% if r.records %}<p>{% for k,v in r.categories.items() %}{{ k }} ({{ v }}){% if not loop.last %} · {% endif %}{% endfor %}</p>
+<table cellpadding="7" style="border-collapse:collapse;text-align:left"><tr style="background:#e9efe7"><th>Anskaffelse</th><th>Status</th><th>Frist</th><th>Periode</th></tr>
+{% for n in r.records %}<tr><td>{{ n.title }}<br><a href="{{ n.url }}">Doffin {{ n.id }}</a></td><td>{{ n.status }}</td><td>{{ n.deadline|dato }}</td><td>{{ n.period }}</td></tr>{% endfor %}</table>{% endif %}
+</body></html>

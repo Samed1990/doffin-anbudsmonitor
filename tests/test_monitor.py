@@ -1,0 +1,228 @@
+import json
+import smtplib
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from unittest.mock import MagicMock, patch
+
+import pytest
+from openpyxl import load_workbook
+
+from monitor.api import AccessError, DataError, Doffin
+from monitor.core import ACTIVE, OSLO, ROOT, classify, cpv, find_matches, local_date, read_json
+from monitor.demo import ExampleClient, SAMPLE_DAY, generate, sample_xml
+from monitor.mail import build_message, send_report
+from monitor.notices import parse_xml
+from monitor.reports import export
+from monitor.service import collect, run
+
+RULES = read_json(ROOT/"config/cpv_codes.json")
+AT = datetime(2026, 3, 9, 8, 15, tzinfo=OSLO)
+
+
+def test_word_config():
+    path = ROOT/"CPV.docx"
+    if path.exists():
+        from import_cpv import read_rules
+        assert read_rules(path) == RULES
+    unique = set().union(*RULES["exact"].values(), RULES["subcategories"])
+    assert len(unique) == 416 and "09320000" in unique
+    assert len(RULES["subcategories"]) == 4
+
+
+def test_cpv_levels_and_exclusions():
+    assert cpv(" 09320000-8 ") == "09320000"
+    assert not cpv("123")
+    rules = {"exact":{"VA":{"44161200":"Vannledning"}}, "subcategories":{}, "prefixes":{"45":"Bygg"}, "exclude":["452"]}
+    matches = find_matches([("LOT-1","Sekundær CPV","44161200"),("Hovedkontrakt","Hoved-CPV","45300000"),
+                            ("LOT-2","Hoved-CPV","45200000")], rules, "")
+    assert [(m["scope"],m["category"]) for m in matches] == [("LOT-1","VA"),("Hovedkontrakt","Bygg")]
+    candidate = [("LOT-2","Hoved-CPV","42659999")]
+    assert find_matches(candidate, RULES, "Oppdrett")
+    assert "festemidler" in find_matches(candidate, RULES, "Festemidler")[0]["reason"]
+
+
+@pytest.mark.parametrize("xml", [b"<notclosed", b"<html/>", b'<!DOCTYPE a [<!ENTITY x "test">]><a>&x;</a>'])
+def test_invalid_xml(xml):
+    with pytest.raises(DataError):
+        parse_xml(xml)
+
+
+def test_namespace_and_secondary():
+    xml = sample_xml("44161200").replace(b"MainCommodityClassification", b"AdditionalCommodityClassification")
+    _, lots, locations, _ = parse_xml(xml)
+    assert lots[0]["Sted"] == "Eksempelvik"
+    assert locations == [("LOT-0001", "Sekundær CPV", "44161200")]
+
+
+@pytest.mark.parametrize("status,kind,expected", [
+    ("ACTIVE","COMPETITION",ACTIVE),("EXPIRED","COMPETITION","Utgått"),("ACTIVE","RESULT","Resultat / tildeling"),
+    ("CANCELLED","COMPETITION","Avlyst"),(None,"ANNOUNCEMENT_OF_INTENT","Intensjonskunngjøring"),
+    (None,"NOT_KNOWN","Uavklart status"),(None,"PLANNING","Planlagt anskaffelse")])
+def test_status(status,kind,expected):
+    assert classify(dict(type=kind,status=status), 5) == expected
+    assert classify(dict(type="COMPETITION",status="ACTIVE"), 0, deadline_passed=True) == "Utgått"
+    assert classify(dict(type="COMPETITION",status="ACTIVE"), 5, changed=True) == "Endring"
+
+
+def test_oslo_dst():
+    assert local_date("2026-03-29T22:30:00Z") == date(2026,3,30)
+    assert local_date("2026-10-25T22:30:00Z") == date(2026,10,25)
+
+
+def test_pagination_and_cap(tmp_path):
+    client = Doffin("fake")
+    errors = []
+    def page(path, params):
+        assert params["issueDateFrom"] == params["issueDateTo"] == SAMPLE_DAY.isoformat()
+        start, end = (0,100) if params["page"] == 1 else (99,102)
+        return json.dumps({"hits":[{"id":f"2026-{100000+i}"} for i in range(start,end)],
+                           "numHitsTotal":104,"numHitsAccessible":103}).encode()
+    with patch.object(client,"get",side_effect=page):
+        hits = client.search(SAMPLE_DAY,tmp_path,errors)
+    assert len(hits) == 102 and errors and len(list(tmp_path.glob("*.json"))) == 2
+
+
+@pytest.mark.parametrize("status,cls",[(400,DataError),(401,AccessError),(403,AccessError),(404,DataError),(503,DataError)])
+def test_http(status,cls):
+    client = Doffin("fake")
+    with patch.object(client.session,"get",return_value=MagicMock(status_code=status)), patch("monitor.api.time.sleep"):
+        with pytest.raises(cls,match=str(status)):
+            client.detail("2026-123456")
+
+
+def test_retry_policy():
+    client = Doffin("dummy")
+    retry = client.session.get_adapter("https://api.doffin.no/public/v2/search").max_retries
+    assert retry.is_retry("GET",429) and retry.is_retry("GET",503)
+    assert retry.get_retry_after(MagicMock(headers={"Retry-After":"10"})) == 10
+    assert not retry.is_retry("GET",401)
+
+
+def test_rate_limit_then_success(monkeypatch):
+    import monitor.api as api
+    responses = [429, 200]
+
+    class MockDoffin(BaseHTTPRequestHandler):
+        def do_GET(self):
+            assert self.headers["Ocp-Apim-Subscription-Key"] == "syntetisk"
+            self.send_response(responses.pop(0))
+            self.send_header("Retry-After", "0")
+            self.end_headers()
+            self.wfile.write(b"synthetic response")
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), MockDoffin) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        monkeypatch.setattr(api, "BASE", f"http://127.0.0.1:{server.server_port}/public/v2")
+        client = Doffin("syntetisk")
+        try:
+            assert client.detail("2026-123456") == b"synthetic response"
+            assert not responses
+        finally:
+            client.session.close()
+            server.shutdown()
+            thread.join()
+
+
+def test_failed_second_page_retains_first(tmp_path):
+    client = Doffin("syntetisk")
+    page = json.dumps({"hits":[{"id":"2026-123456"}], "numHitsTotal":101}).encode()
+    errors = []
+    with patch.object(client, "get", side_effect=[page, DataError("HTTP 503")]):
+        hits = client.search(SAMPLE_DAY, tmp_path, errors)
+    assert "2026-123456" in hits and errors
+
+
+def test_overlapping_jobs(tmp_path):
+    from filelock import FileLock
+    state = tmp_path / "state"
+    state.mkdir()
+    with FileLock(str(state / "monitor.lock")):
+        with pytest.raises(DataError, match="pågår"):
+            run(work=tmp_path, client=ExampleClient(), at=AT)
+
+
+def test_partial_xml_and_wrong_date(tmp_path):
+    client = ExampleClient()
+    with patch.object(client,"detail",return_value=b"<no"):
+        report = collect(client,SAMPLE_DAY,SAMPLE_DAY,SAMPLE_DAY,AT,tmp_path,RULES)
+    assert not report["complete"] and len(report["records"]) == 4
+    hit = {"id":"2026-123456","publicationDate":"2026-03-08"}
+    with patch.object(client,"search",return_value={hit["id"]:hit}):
+        report = collect(client,SAMPLE_DAY,SAMPLE_DAY,SAMPLE_DAY,AT,tmp_path,RULES)
+    assert report["errors"] and not report["records"]
+
+
+def test_delivery_state_and_manual_independence(tmp_path):
+    client = ExampleClient()
+    with patch("monitor.mail.send_report",side_effect=DataError("SMTP")):
+        with pytest.raises(DataError):
+            run(send=True, work=tmp_path, client=client, at=AT)
+    assert not (tmp_path/"state/delivery.json").exists()
+    with patch("monitor.mail.send_report"):
+        report,_ = run(send=True,work=tmp_path,client=client,at=AT)
+        assert report["active"] == 2 and report["catchup"] == 1
+        repeat,_ = run(send=True,work=tmp_path,client=client,at=AT)
+        assert not repeat["records"]
+        recovered,_ = run(send=True,work=tmp_path,client=client,at=AT+timedelta(days=9))
+        assert recovered["start"] == (SAMPLE_DAY - timedelta(days=3)).isoformat()
+    manual,_ = run(catch_up=False,work=tmp_path,client=client,at=AT)
+    assert manual["relevant"] == 4 and manual["catchup"] == 0
+
+
+def test_reports_and_email(tmp_path,monkeypatch):
+    report = generate(tmp_path)
+    assert report["fetched"] == 5 and report["active"] == 2 and report["planned"] == 1
+    report["records"][0]["title"] = '=2+3 <script>x</script>'
+    report["records"][0]["url"] = "https://www.doffin.no/notices/" + report["records"][0]["id"]
+    export(report,tmp_path)
+    assert "&lt;script&gt;" in (tmp_path/"rapport.html").read_text(encoding="utf-8")
+    assert "'=2+3" in (tmp_path/"rapport.csv").read_text(encoding="utf-8-sig")
+    book = load_workbook(tmp_path/"rapport.xlsx")
+    assert len(book.sheetnames) == 8 and book["Oversikt"]["B2"].data_type == "s"
+    assert book["Oversikt"]["L2"].hyperlink and book["Oversikt"].freeze_panes == "B2"
+    assert 5 == len(list((tmp_path/"originaler").glob("*.xml")))
+    for var in ["EMAIL_TO","EMAIL_FROM","SMTP_USERNAME","SMTP_PASSWORD","SMTP_HOST"]:
+        monkeypatch.setenv(var,"example@example.invalid")
+    monkeypatch.setenv("SMTP_PORT","465")
+    settings = {"attach_csv":True,"attach_json":True}
+    with patch.object(smtplib,"SMTP_SSL") as smtp:
+        send_report(report,tmp_path,settings)
+        msg = smtp.return_value.send_message.call_args.args[0]
+        assert len(list(msg.iter_attachments())) == 3 and msg.get_body(("plain",))
+        assert "&lt;script&gt;" in msg.get_body(("html",)).get_content()
+
+
+def test_zero_only_after_success(tmp_path):
+    client = ExampleClient()
+    for failed in [False,True]:
+        with patch.object(client,"search",side_effect=DataError("Avvik") if failed else None,return_value={}):
+            report = collect(client,SAMPLE_DAY,SAMPLE_DAY,SAMPLE_DAY,AT,tmp_path,RULES)
+        msg = build_message(report,tmp_path,{}, "sender@example.invalid","recipient@example.invalid")
+        assert ("Ingen nye relevante" in msg.get_body(("plain",)).get_content()) == (not failed)
+
+
+def test_dashboard(tmp_path,monkeypatch):
+    import app as web
+    monkeypatch.setattr(web,"ROOT",tmp_path)
+    monkeypatch.setattr(web,"data_directory",lambda: tmp_path)
+    client = web.app.test_client()
+    assert "Hent dagens anbud" in client.get("/").get_data(as_text=True)
+    assert client.post("/hent").status_code == 403
+    with client.session_transaction() as session:
+        token = session["token"]
+    with patch("app.run",side_effect=DataError("Doffin-nøkkel mangler")):
+        assert client.post("/hent",data={"token":token}).status_code == 503
+    with patch("app.run",side_effect=lambda **kw: run(**kw,work=tmp_path,client=ExampleClient(),at=AT)):
+        response = client.post("/hent",data={"token":token},follow_redirects=True)
+        assert response.status_code == 200 and "Treff per fagområde" in response.get_data(as_text=True)
+        key = response.request.path.split("/")[-1]
+        assert client.get(f"/last-ned/{key}/xlsx").data[:2] == b"PK"
+        assert client.get(f"/last-ned/{key}/env").status_code == 404
+        assert client.get("/").status_code == 200
+    generate(tmp_path/"eksempel")
+    assert "Eksempelvisning" in client.get("/rapport/eksempel").get_data(as_text=True)

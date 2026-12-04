@@ -1,0 +1,137 @@
+# Anbudsmonitor for Doffin
+
+Hent offentlige kunngjøringer, se hvilke av de 416 godkjente CPV-kodene som treffer, og åpne den aktuelle konkurransen på Doffin. Flask-knappen henter dagens kunngjøringer og lager en rapport på PC-en. Kommandolinjen bruker samme kode og kan i tillegg sende rapporten som e-post.
+
+## Prøv først
+
+Åpne PowerShell i mappen `semester prosjekt`. Python-miljøet er allerede installert på denne PC-en. Start arbeidsflaten med denne kommandoen hvis den ikke kjører.
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+Åpne **http://127.0.0.1:5000**. Velg **Åpne eksempelrapport** for å prøve tabellen, fagfordelingen, delkontraktene og nedlastingene med syntetiske data. Du kan også åpne [eksempelrapporten](eksempel/rapport.html) eller [arbeidsboken](eksempel/rapport.xlsx) direkte. Flask lytter på denne PC-en og er beregnet på lokal bruk.
+
+På en ny PC bruker du Python 3.12 eller nyere. Opprett miljøet fra prosjektmappen én gang. På Windows fungerer `py` også når kommandoen `python` peker til Microsoft Store.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py --demo
+.\.venv\Scripts\python.exe app.py
+```
+
+På Linux kan du bruke `python3 -m venv .venv` og `.venv/bin/python` i de samme kommandoene.
+
+## Koble til Doffin
+
+1. Abonner på **Public** i [Doffins API-portal](https://dof-notices-prod-api.developer.azure-api.net/) og hent abonnementets nøkkel.
+2. Åpne `%LOCALAPPDATA%` i Filutforsker og opprett mappen `Doffin-monitor`. Kopier prosjektets `.env.example` dit og gi kopien navnet `.env`. Slå på visning av filtyper i Filutforsker, slik at filen får riktig navn.
+3. Åpne kopien i en teksteditor. Fyll inn nøkkelen etter `DOFFIN_API_KEY=`. SMTP-feltene kan stå tomme for manuell bruk. Lagre filen og start Flask på nytt dersom den allerede kjører.
+4. Trykk **Hent dagens anbud**. Appen viser antall hentede kunngjøringer, aktive og kommende anskaffelser, fagfordeling og begrunnelse for hvert treff. Trykk på en tittel og åpne detaljene. Last ned rapporten via **XLSX**, **HTML**, **CSV** eller **JSON**.
+
+Prosessens miljøvariabler har høyest prioritet, deretter kommer den lokale konfigurasjonsfilen og til slutt en eventuell `.env` i prosjektmappen. Windows bruker som standard **%LOCALAPPDATA%\Doffin-monitor** til ekte rapporter og leveringshistorikk. Det holder dem utenfor prosjektets OneDrive-mappe. På Linux er standarden prosjektmappen. Sett `DOFFIN_DATA_DIR` til en absolutt mappe for å velge en annen lagringsplass.
+
+## Prosjektkart
+
+| Fil eller mappe | Hva du finner der |
+| --- | --- |
+| `app.py` | Flask, knappen for dagens henting og nedlastinger |
+| `main.py` | Kommandolinjen for manuell kjøring og senere automatisering |
+| `CPV.docx`, `import_cpv.py` | Privat originaldokument og import av godkjente koder |
+| `config/` | CPV-regler og valg for etterslep og e-postvedlegg |
+| `monitor/api.py`, `notices.py`, `core.py` | Doffin-klient, eForms-felter, datoer, status og CPV-treff |
+| `monitor/service.py` | Rekkefølgen på en kjøring, feilhåndtering og leveringshistorikk |
+| `monitor/reports.py`, `mail.py`, `demo.py` | Rapportfiler, e-post og syntetisk eksempel |
+| `templates/`, `static/` | HTML, lokal CSS og knappens fremdriftsindikator |
+| `tests/`, `eksempel/` | Automatiske tester og ferdige eksempelrapporter |
+
+```mermaid
+flowchart LR
+    UI[Flask] --> K[Henting og filtrering]
+    CLI[Kommandolinje] --> K
+    API[Doffin JSON og XML] --> K
+    CPV[Godkjente CPV-regler] --> K
+    K --> R[Rapport på PC-en]
+    R --> UI
+    R --> E[SMTP ved eksplisitt sending]
+    E --> M[Valgt mottaker]
+```
+
+## Hent en rapport fra PowerShell
+
+```powershell
+.\.venv\Scripts\python.exe main.py --dry-run
+.\.venv\Scripts\python.exe main.py --no-catch-up --dry-run
+.\.venv\Scripts\python.exe main.py --date 2026-12-04 --dry-run
+.\.venv\Scripts\python.exe main.py --from-date 2026-12-01 --to-date 2026-12-04 --dry-run
+```
+
+Første kommando henter dagens kunngjøringer og sjekker tidligere dager for etterslep. Andre kommando tilsvarer knappen i Flask. Med eksplisitte datoer gjelder rapportperioden du velger. Aktivitetsstatus og dager igjen vurderes ved kjøringstidspunktet. API-et gir dagens tilgjengelige versjon av historiske kunngjøringer.
+
+**Utdata.** Hver kjøring får en egen mappe under `output/` i valgt datamappe. Der ligger `rapport.html`, `rapport.xlsx`, `rapport.csv`, `rapport.json` og `originaler/`. Originalene inneholder de mottatte JSON-sidene og nedlastede XML-dokumentene slik de kom fra API-et. Excel har åtte ark med oversikt, aktive konkurranser, planlagte anskaffelser, endringer og resultater, delkontrakter, CPV-analyse, alle datafelter og kjøringslogg. JSON og originalfilene bevarer lange tekster utover Excels cellegrense.
+
+**Tolking.** En publisert kunngjøring kan gjelde flere fagområder. Søylediagrammet teller en kunngjøring én gang per fagområde. En tildeling, avlysning, endring eller intensjonskunngjøring får egen status. En uavklart status telles separat fra aktive konkurranser. Opplysninger på lotnivå vises på delkontrakten. Ulike frister på ulike delkontrakter kan gi tom felles frist i oversikten. Stedsnavn og NUTS-koder gjengis slik de finnes i kilden. Systemet gjetter ikke kommune, fylke, valuta eller kontraktsbeløp.
+
+## CPV-reglene
+
+`config/cpv_codes.json` er generert fra Word-filen. Koder lagres som tekst, slik at eksempelvis `09320000` beholder sin første null. Fagprofiler som deler kode kan begge gi treff. Listen omfatter også varer, tjenester, arbeidsklær og havbruk. Fire grunnkoder i dokumentet er uttrykkelig merket «inkluderer underkoder». Der gjelder også kodeprefikset under grunnkoden. Søkeord i den tilknyttede verktøyprofilen kan utdype treffet. CPV avgjør inklusjon i tråd med prosjektkravet. Rene tekstprofiler starter aldri et treff alene.
+
+| Nøkkel | Betydning |
+| --- | --- |
+| `exact` | Eksakte, godkjente koder per fagområde |
+| `subcategories` | Godkjente grunnkoder med underkoder |
+| `prefixes` | Eventuelle nye, uttrykkelig godkjente prefikser eller hovedkategorier som prefiks → fagområde |
+| `exclude` | Liste av eksakte åttesifrede koder eller kortere prefikser som skal utelukkes. En annen tillatt kode kan fortsatt inkludere kunngjøringen |
+
+Kjør `.\.venv\Scripts\python.exe import_cpv.py` hvis originaldokumentet endres. Importen skriver CPV-konfigurasjonen på nytt. Ta vare på eventuelle manuelle regelendringer først. Ingen ytterligere kodeforslag er aktivert.
+
+## Doffin, datoer og begrensninger
+
+Klienten bruker `https://api.doffin.no/public/v2/search` for søk og `/download/{doffinId}` for detaljert eForms XML. Nøkkelen sendes i headeren `Ocp-Apim-Subscription-Key`. Søket bruker én kalenderdag om gangen, side 1 som første side og 100 treff per side. Klienten sammenligner unike ID-er med `numHitsTotal` og bruker `numHitsAccessible` når det er oppgitt. Todelingen mellom søk og XML gjør at sekundærkoder på en delkontrakt også kan gi treff. Separate hendelser med forskjellige Doffin-ID-er beholdes.
+
+Publiseringsdatoen kontrolleres mot `publicationDate` i norsk tid. `issueDate` kan være avsendelsesdato og brukes ikke som erstatning. Manglende dato og treff utenfor forespurt intervall flagges. En ren kalenderdato i svaret har ingen publiseringsklokke. Da bygger dagens rapport på de treffene Doffin har gjort synlige ved henting. Rapporter markeres ufullstendige ved avkortet søk, avvik i antall, manglende detaljer eller ugyldig XML. Søket kan gi treff fra JSON alene når detaljer feiler. En påstått aktiv konkurranse uten XML vises da som uavklart.
+
+Publiserte målinger viser en tilgjengelighetsgrense på rundt 1 000 treff per spørring og mulige dubletter på tvers av sider. Dagsvise søk reduserer problemet. Dersom én dag overskrider grensen, står avviket i rapporten. API-et kan også innføre forsinkelser eller andre grenser. Klienten bruker tidsavbrudd, en kort pause mellom kall, opptil tre forsøk etter første feil ved midlertidige feil og respekterer `Retry-After`. En vedvarende 400 eller 404 gir avvik, mens 401 eller 403 stanser kjøringen. Den eksakte daggrensen i `issueDateFrom/To` og faktisk dekningsgrad for ditt abonnement trenger en autentisert prøve. [Doffin-portalen](https://dof-notices-prod-api.developer.azure-api.net/) · [publiserte målinger og svarfelter](https://github.com/sondreskarsten/doffin-collector/blob/main/docs/vignette-api-specification.md) · [EUs eForms-eksempler](https://github.com/OP-TED/eForms-SDK/tree/develop/examples/notices)
+
+**Etterslep.** `catch_up_days` i `config/settings.json` er 3 som standard. Det dekker en vanlig helg. Etter et lengre opphold brukes også siste vellykkede automatiske leveringsdato med overlapp. Tidligere treff vises under «Fra tidligere dager». Forsinkelser utover overlappsvinduet kan kreve et historisk søk. Velg 0 for dagens dato alene.
+
+**Leveringshistorikk.** En komplett standardkjøring med `--send` oppdaterer `state/delivery.json` først når SMTP-serveren har akseptert meldingen. Filen inneholder dato og leverte Doffin-ID-er. Manuell visning, datostyrte oppslag og dry-run forskyver aldri den automatiske historikken. En lås beskytter parallelle kjøringer som deler datamappe. En ufullstendig e-post, et krasj rett etter SMTP-aksept eller tap av historikken kan føre til ny levering. SMTP gir ingen garanti for nøyaktig én levering eller plassering i mottakerens innboks.
+
+## E-post og beskyttelse mot phishing
+
+Kun `main.py --send` ber om utsendelse. Bruk først dry-run. For Yahoo-avsender bruker du `smtp.mail.yahoo.com`, port `465`, `SMTP_USERNAME` og avsenderkontos adresse i `EMAIL_FROM`. I Yahoo Account Security velger du **External connections → Create app password** dersom valget er tilgjengelig. Gi passordet et gjenkjennelig navn og lagre det som `SMTP_PASSWORD` i den lokale konfigurasjonen. Et app-passord kan tilbakekalles i Yahoo. Andre godkjente SMTP-tjenester kan brukes med TLS på 465 eller STARTTLS på eksempelvis 587 dersom de støtter denne innloggingsmetoden. [Yahoos veiledning om app-passord](https://my.help.yahoo.com/kb/account/access-yahoo-mail-third-party-apps-sln15241.html)
+
+Når mottaker senere skal være en Outlook-jobbpostkasse, endrer du **bare `EMAIL_TO`**. Arbeidsgiverens filtre bestemmer om ekstern avsender og XLSX-vedlegg godtas. Avklar første faktiske prøvelevering med mottakeren. Dersom bedriftens avsender krever OAuth, må transporten tilpasses før den kan erstatte Yahoo.
+
+Rapportens aktive eksterne lenker bygges fra validert Doffin-ID og fast Doffin-domene. Dokument- og KGV-adresser fra kunngjøringer vises som tekst i detaljene. HTML-malen escaper kildedata, XML-parseren avviser DTD-er, Excel skriver kildetekst som tekstceller, og CSV beskytter formelfelt. E-posten har ren tekst og HTML, kategoriantall og avvik. XLSX følger treffrapporten. Sett `attach_csv` eller `attach_json` til `true` for flere vedlegg. En vellykket kjøring uten relevante treff gir en kort statusmelding.
+
+Hold e-postadresser, API-nøkkel, app-passord, faktiske rapporter, rådata og den originale Word-filen utenfor et offentlig repo. Word-filen inneholder navn og søkeprofiler. Også den genererte CPV-listen viser hvilke områder dere overvåker. Ved en senere manuell nettleseropplasting må du selv velge filene som skal med. En `.gitignore` gjelder Git-kommandoer.
+
+## Tester og feilsøking
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe main.py --demo
+```
+
+Eksempelet dekker fem oppdiktede kunngjøringer. Fire ligger i rapportperioden, hvorav to er aktive og én er kommende. Den femte vises som etterslep. Testene bruker syntetiske opplysninger og simulert SMTP. I tillegg ble parseren kontrollert mot EUs XML-eksempler for åpen konkurranse, tildeling og endring. Testresultat og omfang finnes i [TESTRESULTATER.md](TESTRESULTATER.md).
+
+| Det du ser | Hva du kan gjøre |
+| --- | --- |
+| Nøkkel mangler, 401 eller 403 | Kontroller filnavn, nøkkel og abonnement på Public. Start appen på nytt etter endringer. |
+| HTTP 429 eller ufullstendig rapport | Se avvik i rapporten. Prøv på nytt når Doffin er tilgjengelig. |
+| Meldingen «En henting pågår allerede» | La den andre kjøringen bli ferdig før du trykker igjen. |
+| SMTP-feil | Kontroller avsenderens app-passord, vert og port. Hvis serveren aksepterte sendingen, kan mottakers IT undersøke karantene. |
+| Manglende sted, verdi eller frist | Åpne delkontraktene og original XML. «Ikke oppgitt» brukes når feltet ikke kan fastslås. |
+| Uventet null treff | Se om innhentingen er fullført, kontroller publiseringsdato og sammenlign med CPV-kodene i en konkret kunngjøring. |
+| Port 5000 i bruk | Åpne den eksisterende arbeidsflaten dersom det er denne appen. |
+
+Kommandolinjen gir avslutningskode 0 ved fullført rapport, 2 for en generert, ufullstendig rapport og 1 ved en stoppende driftsfeil. Feil i argumentene gir også 2.
+
+## Senere automatisk kjøring
+
+Du har valgt **Git på PC-en og kl. 08.15 norsk tid på hverdager**. Følg [GitHub-oppsettet trinn for trinn](oppsett/GITHUB.md) når du vil publisere. Den ferdige malen ligger i [oppsett/tender-monitor.yml](oppsett/tender-monitor.yml). Den blir aktiv først når du kopierer den til workflow-mappen og publiserer den. E-post aktiveres separat. Hver kjøring bruker ny runner og gjenoppretter kryptert leveringshistorikk fra cache ved sending. Rapporter og rådata publiseres ikke. I offentlige repoer kan planlagte kjøringer deaktiveres etter 60 dager uten aktivitet. [GitHubs dokumentasjon om tidsplaner](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
+Lokal bruk krever PC, nettforbindelse, Doffin-tilgang og eventuelt en eksisterende e-postkonto. Programmet bruker åpne Python-biblioteker. Ingen KI-tjeneste, Premium-connector eller separat server er nødvendig. Videreutvikling kan for eksempel være en bedriftstilpasset avsender med OAuth eller flere godkjente CPV-profiler.

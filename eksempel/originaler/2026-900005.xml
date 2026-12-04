@@ -1,0 +1,8 @@
+<ContractNotice xmlns="urn:oasis:names:specification:ubl:schema:xsd:ContractNotice-2"
+      xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+      xmlns:b="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+      <a:ProcurementProjectLot><b:ID>LOT-0001</b:ID><a:ProcurementProject>
+      <b:Name>Leveranse og montering</b:Name><a:MainCommodityClassification>
+      <b:ItemClassificationCode listName="cpv">45232152</b:ItemClassificationCode>
+      </a:MainCommodityClassification><a:RealizedLocation><a:Address><b:CityName>Eksempelvik</b:CityName>
+      </a:Address></a:RealizedLocation></a:ProcurementProject></a:ProcurementProjectLot></ContractNotice>
