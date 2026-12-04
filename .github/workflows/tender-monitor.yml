@@ -11,11 +11,11 @@ on:
         type: boolean
         default: false
       from_date:
-        description: Første dato (ÅÅÅÅ-MM-DD). Tom = bare i dag
+        description: Første dato (ÅÅÅÅ-MM-DD). Tom = vanlig kjøring med 3 dagers etterslep
         type: string
         default: ''
       to_date:
-        description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato
+        description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato; brukes bare sammen med første dato
         type: string
         default: ''
 
