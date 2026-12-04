@@ -18,6 +18,8 @@ on:
         description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato
         type: string
         default: ''
+
+permissions:
   contents: read
 
 concurrency:
