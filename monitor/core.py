@@ -58,6 +58,30 @@ def classify(hit, days, changed=False, deadline_passed=False):
     return "Uavklart status"
 
 
+# Enkeltkoder i disse divisjonene er for generiske til å avgjøre relevans alene.
+GENERIC_DIVISIONS = {"41", "48", "79"}
+# Byggearbeider (divisjon 45) teller alltid, også når hoved-CPV er en tjeneste som drift og vedlikehold.
+DECISIVE_DIVISIONS = {"45"}
+# Paraplykoder som ligger i mange kunngjøringer som sekundærkode.
+UMBRELLA_CODES = {"41000000", "48100000", "90000000"}
+
+
+def fits_main_cpv(locations, matches, rules):
+    """Avvis treff der hoved-CPV ligger utenfor fagområdene og ingen byggekode støtter treffet."""
+    mains = {code for _, kind, code in locations if kind == "Hoved-CPV"}
+    if not mains:
+        return True
+    # En paraplykode teller bare når hoved-CPV ligger i samme divisjon.
+    strong = [m for m in matches if m["code"] not in UMBRELLA_CODES or any(c[:2] == m["code"][:2] for c in mains)]
+    if not strong:
+        return False
+    if any(m["code"][:2] in DECISIVE_DIVISIONS for m in strong):
+        return True
+    approved = {code[:2] for codes in rules["exact"].values() for code in codes}
+    approved |= {prefix[:2] for prefix in rules["prefixes"]}
+    return any(code[:2] in approved - GENERIC_DIVISIONS for code in mains)
+
+
 def find_matches(locations, rules, description):
     matches = []
     for scope, kind, value in locations:

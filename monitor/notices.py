@@ -6,7 +6,7 @@ from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
 from .api import DataError
-from .core import UNKNOWN, classify, cpv, find_matches, local_date
+from .core import UNKNOWN, classify, cpv, find_matches, fits_main_cpv, local_date
 
 NS = {
     "a": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
@@ -114,7 +114,7 @@ def build_notice(hit, xml, rules, at, published):
     terms = " ".join([title, description] + [lot.get("Prosjektnavn", "") + " " + lot.get("Beskrivelse", "") for lot in lots]
                      + [str(lot.get("heading") or "") + " " + str(lot.get("description") or "") for lot in search_lots])
     matches = find_matches(locations, rules, terms)
-    if not matches:
+    if not matches or not fits_main_cpv(locations, matches, rules):
         return None
     buyers = hit.get("buyer") or []
     amount = hit.get("estimatedValue") or {}

@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
 from .api import AccessError, DataError, Doffin
-from .core import ACTIVE, OSLO, PLANNED, ROOT, local_date, read_json, write_json
+from .core import ACTIVE, OSLO, PLANNED, ROOT, find_matches, local_date, read_json, write_json
 from .notices import build_notice
 
 
@@ -36,6 +36,10 @@ def collect(client, start, end, focus, at, raw, rules, delivered=()):
                 if (stamp if stamp.tzinfo else stamp.replace(tzinfo=OSLO)) > at:
                     continue
             if notice_id in delivered:
+                continue
+            # Søketreffet har alle CPV-koder; unngå nedlasting av XML for treff som uansett ikke matcher.
+            codes = hit.get("cpvCodes")
+            if codes and not find_matches([("Søketreff", "CPV", code) for code in codes], rules, ""):
                 continue
             xml = None
             try:

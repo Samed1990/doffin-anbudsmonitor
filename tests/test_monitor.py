@@ -8,7 +8,7 @@ import pytest
 from openpyxl import load_workbook
 
 from monitor.api import AccessError, DataError, Doffin
-from monitor.core import ACTIVE, OSLO, ROOT, classify, cpv, find_matches, local_date, read_json
+from monitor.core import ACTIVE, OSLO, ROOT, classify, cpv, find_matches, fits_main_cpv, local_date, read_json
 from monitor.demo import ExampleClient, SAMPLE_DAY, generate, sample_xml
 from monitor.mail import build_message, send_report
 from monitor.notices import parse_xml
@@ -39,6 +39,20 @@ def test_cpv_levels_and_exclusions():
     candidate = [("LOT-2","Hoved-CPV","42659999")]
     assert find_matches(candidate, RULES, "Oppdrett")
     assert "festemidler" in find_matches(candidate, RULES, "Festemidler")[0]["reason"]
+
+
+@pytest.mark.parametrize("main,secondary,expected", [
+    ("33000000", "42122000", False),   # Insulinpumper: pumpekode, men medisinsk hovedkode
+    ("15300000", "41000000", False),   # Næringsmidler: paraplykode for vann
+    ("72000000", "48100000", False),   # Programvare
+    ("63712200", "45233300", True),    # Drift av veg: byggekode avgjør
+    ("90911000", "90000000", True),    # Renhold: paraplykoden i samme divisjon som hoved-CPV
+    ("71310000", "90000000", False),   # Rådgivning med bare paraplykoden
+])
+def test_main_cpv_must_fit(main, secondary, expected):
+    locations = [("Hovedkontrakt", "Hoved-CPV", main), ("Hovedkontrakt", "Sekundær CPV", secondary)]
+    matches = find_matches(locations, RULES, "")
+    assert matches and fits_main_cpv(locations, matches, RULES) is expected
 
 
 @pytest.mark.parametrize("xml", [b"<notclosed", b"<html/>", b'<!DOCTYPE a [<!ENTITY x "test">]><a>&x;</a>'])
