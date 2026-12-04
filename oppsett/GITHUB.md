@@ -53,12 +53,12 @@ Opprett følgende ekstra repository **Secrets**.
 
 | Secret | Verdi |
 | --- | --- |
-| `SMTP_USERNAME` og `SMTP_PASSWORD` | Avsenderens brukernavn og app-passord |
+| `GMAIL_OAUTH` | Privat OAuth-konfigurasjon. Opprettes av [Gmail-oppsettet](GMAIL.md) etter godkjenning i nettleseren. |
 | `EMAIL_FROM` | Godkjent avsenderadresse |
 | `EMAIL_TO` | Mottakeradresse, for eksempel en jobbadresse i Outlook |
 | `STATE_PASSWORD` | Et eget langt, tilfeldig passord fra passordbehandleren til kryptering av leveringshistorikken. Behold samme verdi mellom kjøringer. |
 
-Under fanen **Variables** kan du angi `SMTP_HOST` og `SMTP_PORT`. Standard er Yahoo med port 465. Når mottakeren er godkjent og første sending er ønsket, opprett variabelen **`ENABLE_DELIVERY` med verdien `true`**. Det aktiverer sending ved neste planlagte kjøring. For en umiddelbar prøve, velg **Run workflow** og kryss av for e-post. En manuell kjøring med tom avkryssing er fortsatt en dry-run. Sett `ENABLE_DELIVERY` til `false` for å pause automatisk henting og sending.
+Når mottakeren er godkjent og første sending er ønsket, opprett variabelen **`ENABLE_DELIVERY` med verdien `true`**. Det aktiverer sending ved neste planlagte kjøring. For en umiddelbar prøve, velg **Run workflow** og kryss av for e-post. En manuell kjøring med tom avkryssing er fortsatt en dry-run. Sett `ENABLE_DELIVERY` til `false` for å pause automatisk henting og sending.
 
 ## Hvordan historikk og tilgang fungerer
 

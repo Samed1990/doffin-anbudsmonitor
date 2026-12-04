@@ -70,10 +70,7 @@ jobs:
         if: env.LIVE == 'true'
         env:
           DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
-          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.mail.yahoo.com' }}
-          SMTP_PORT: ${{ vars.SMTP_PORT || '465' }}
-          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          GMAIL_OAUTH: ${{ secrets.GMAIL_OAUTH }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
         run: python main.py --send

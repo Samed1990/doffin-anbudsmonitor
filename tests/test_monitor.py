@@ -1,5 +1,4 @@
 import json
-import smtplib
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -159,7 +158,7 @@ def test_partial_xml_and_wrong_date(tmp_path):
 
 def test_delivery_state_and_manual_independence(tmp_path):
     client = ExampleClient()
-    with patch("monitor.mail.send_report",side_effect=DataError("SMTP")):
+    with patch("monitor.mail.send_report",side_effect=DataError("Gmail")):
         with pytest.raises(DataError):
             run(send=True, work=tmp_path, client=client, at=AT)
     assert not (tmp_path/"state/delivery.json").exists()
@@ -186,13 +185,13 @@ def test_reports_and_email(tmp_path,monkeypatch):
     assert len(book.sheetnames) == 8 and book["Oversikt"]["B2"].data_type == "s"
     assert book["Oversikt"]["L2"].hyperlink and book["Oversikt"].freeze_panes == "B2"
     assert 5 == len(list((tmp_path/"originaler").glob("*.xml")))
-    for var in ["EMAIL_TO","EMAIL_FROM","SMTP_USERNAME","SMTP_PASSWORD","SMTP_HOST"]:
+    for var in ["EMAIL_TO","EMAIL_FROM"]:
         monkeypatch.setenv(var,"example@example.invalid")
-    monkeypatch.setenv("SMTP_PORT","465")
-    settings = {"attach_csv":True,"attach_json":True}
-    with patch.object(smtplib,"SMTP_SSL") as smtp:
-        send_report(report,tmp_path,settings)
-        msg = smtp.return_value.send_message.call_args.args[0]
+    with patch("monitor.mail.deliver") as deliver:
+        send_report(report,tmp_path,{})
+        assert not list(deliver.call_args.args[0].iter_attachments())
+        send_report(report,tmp_path,{"attach_xlsx":True,"attach_csv":True,"attach_json":True})
+        msg = deliver.call_args.args[0]
         assert len(list(msg.iter_attachments())) == 3 and msg.get_body(("plain",))
         assert "&lt;script&gt;" in msg.get_body(("html",)).get_content()
 

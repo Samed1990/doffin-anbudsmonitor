@@ -10,4 +10,7 @@ state/
 *.tmp
 *.local.json
 CPV.docx
+gmail-client.json
+gmail-token.json
+client_secret*.json
 ~$*.docx

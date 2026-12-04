@@ -27,7 +27,7 @@ På Linux kan du bruke `python3 -m venv .venv` og `.venv/bin/python` i de samme 
 
 1. Abonner på **Public** i [Doffins API-portal](https://dof-notices-prod-api.developer.azure-api.net/) og hent abonnementets nøkkel.
 2. Åpne `%LOCALAPPDATA%` i Filutforsker og opprett mappen `Doffin-monitor`. Kopier prosjektets `.env.example` dit og gi kopien navnet `.env`. Slå på visning av filtyper i Filutforsker, slik at filen får riktig navn.
-3. Åpne kopien i en teksteditor. Fyll inn nøkkelen etter `DOFFIN_API_KEY=`. SMTP-feltene kan stå tomme for manuell bruk. Lagre filen og start Flask på nytt dersom den allerede kjører.
+3. Åpne kopien i en teksteditor. Fyll inn nøkkelen etter `DOFFIN_API_KEY=`. E-postoppsettet kan vente til du ønsker utsendelse. Lagre filen og start Flask på nytt dersom den allerede kjører.
 4. Trykk **Hent dagens anbud**. Appen viser antall hentede kunngjøringer, aktive og kommende anskaffelser, fagfordeling og begrunnelse for hvert treff. Trykk på en tittel og åpne detaljene. Last ned rapporten via **XLSX**, **HTML**, **CSV** eller **JSON**.
 
 Prosessens miljøvariabler har høyest prioritet, deretter kommer den lokale konfigurasjonsfilen og til slutt en eventuell `.env` i prosjektmappen. Windows bruker som standard **%LOCALAPPDATA%\Doffin-monitor** til ekte rapporter og leveringshistorikk. Det holder dem utenfor prosjektets OneDrive-mappe. På Linux er standarden prosjektmappen. Sett `DOFFIN_DATA_DIR` til en absolutt mappe for å velge en annen lagringsplass.
@@ -54,7 +54,7 @@ flowchart LR
     CPV[Godkjente CPV-regler] --> K
     K --> R[Rapport på PC-en]
     R --> UI
-    R --> E[SMTP ved eksplisitt sending]
+    R --> E[Gmail API ved eksplisitt sending]
     E --> M[Valgt mottaker]
 ```
 
@@ -96,15 +96,15 @@ Publiserte målinger viser en tilgjengelighetsgrense på rundt 1 000 treff per s
 
 **Etterslep.** `catch_up_days` i `config/settings.json` er 3 som standard. Det dekker en vanlig helg. Etter et lengre opphold brukes også siste vellykkede automatiske leveringsdato med overlapp. Tidligere treff vises under «Fra tidligere dager». Forsinkelser utover overlappsvinduet kan kreve et historisk søk. Velg 0 for dagens dato alene.
 
-**Leveringshistorikk.** En komplett standardkjøring med `--send` oppdaterer `state/delivery.json` først når SMTP-serveren har akseptert meldingen. Filen inneholder dato og leverte Doffin-ID-er. Manuell visning, datostyrte oppslag og dry-run forskyver aldri den automatiske historikken. En lås beskytter parallelle kjøringer som deler datamappe. En ufullstendig e-post, et krasj rett etter SMTP-aksept eller tap av historikken kan føre til ny levering. SMTP gir ingen garanti for nøyaktig én levering eller plassering i mottakerens innboks.
+**Leveringshistorikk.** En komplett standardkjøring med `--send` oppdaterer `state/delivery.json` først når Gmail API har returnert en meldings-ID. Filen inneholder dato og leverte Doffin-ID-er. Manuell visning, datostyrte oppslag og dry-run forskyver aldri den automatiske historikken. En lås beskytter parallelle kjøringer som deler datamappe. En ufullstendig e-post, et krasj rett etter Gmails aksept eller tap av historikken kan føre til ny levering. API-et gir ingen garanti for nøyaktig én levering eller plassering i mottakerens innboks.
 
 ## E-post og beskyttelse mot phishing
 
-Kun `main.py --send` ber om utsendelse. Bruk først dry-run. For Yahoo-avsender bruker du `smtp.mail.yahoo.com`, port `465`, `SMTP_USERNAME` og avsenderkontos adresse i `EMAIL_FROM`. I Yahoo Account Security velger du **External connections → Create app password** dersom valget er tilgjengelig. Gi passordet et gjenkjennelig navn og lagre det som `SMTP_PASSWORD` i den lokale konfigurasjonen. Et app-passord kan tilbakekalles i Yahoo. Andre godkjente SMTP-tjenester kan brukes med TLS på 465 eller STARTTLS på eksempelvis 587 dersom de støtter denne innloggingsmetoden. [Yahoos veiledning om app-passord](https://my.help.yahoo.com/kb/account/access-yahoo-mail-third-party-apps-sln15241.html)
+Avsenderen logger inn hos Google og godkjenner én tillatelse, `gmail.send`. Denne gir appen lov til å sende e-post fra kontoen. Innboksen er utenfor tillatelsen. Se [oppsett av Gmail](oppsett/GMAIL.md). Kontopassord og app-passord inngår ikke i oppsettet.
 
-Når mottaker senere skal være en Outlook-jobbpostkasse, endrer du **bare `EMAIL_TO`**. Arbeidsgiverens filtre bestemmer om ekstern avsender og XLSX-vedlegg godtas. Avklar første faktiske prøvelevering med mottakeren. Dersom bedriftens avsender krever OAuth, må transporten tilpasses før den kan erstatte Yahoo.
+Avsenderen konfigureres i `EMAIL_FROM`. For å bytte mottaker til en Outlook-jobbpostkasse, endre `EMAIL_TO` i GitHub Actions Secrets og eventuelt i den private lokale konfigurasjonen. Flask-knappen sender ingen e-post.
 
-Rapportens aktive eksterne lenker bygges fra validert Doffin-ID og fast Doffin-domene. Dokument- og KGV-adresser fra kunngjøringer vises som tekst i detaljene. HTML-malen escaper kildedata, XML-parseren avviser DTD-er, Excel skriver kildetekst som tekstceller, og CSV beskytter formelfelt. E-posten har ren tekst og HTML, kategoriantall og avvik. XLSX følger treffrapporten. Sett `attach_csv` eller `attach_json` til `true` for flere vedlegg. En vellykket kjøring uten relevante treff gir en kort statusmelding.
+Rapportens aktive eksterne lenker bygges fra validert Doffin-ID og fast Doffin-domene. Dokument- og KGV-adresser fra kunngjøringer vises som tekst i detaljene. HTML-malen escaper kildedata, XML-parseren avviser DTD-er, Excel skriver kildetekst som tekstceller, og CSV beskytter formelfelt. E-posten har ren tekst og HTML, kategoriantall og avvik. Alle vedlegg er avslått som standard. Sett eventuelt `attach_xlsx`, `attach_csv` eller `attach_json` til `true` i `config/settings.json`. Excel-rapporten kan alltid lastes ned i Flask. En vellykket kjøring uten relevante treff gir en kort statusmelding.
 
 Hold e-postadresser, API-nøkkel, app-passord, faktiske rapporter, rådata og den originale Word-filen utenfor et offentlig repo. Word-filen inneholder navn og søkeprofiler. Også den genererte CPV-listen viser hvilke områder dere overvåker. Ved en senere manuell nettleseropplasting må du selv velge filene som skal med. En `.gitignore` gjelder Git-kommandoer.
 
@@ -116,14 +116,14 @@ Hold e-postadresser, API-nøkkel, app-passord, faktiske rapporter, rådata og de
 .\.venv\Scripts\python.exe main.py --demo
 ```
 
-Eksempelet dekker fem oppdiktede kunngjøringer. Fire ligger i rapportperioden, hvorav to er aktive og én er kommende. Den femte vises som etterslep. Testene bruker syntetiske opplysninger og simulert SMTP. I tillegg ble parseren kontrollert mot EUs XML-eksempler for åpen konkurranse, tildeling og endring. Testresultat og omfang finnes i [TESTRESULTATER.md](TESTRESULTATER.md).
+Eksempelet dekker fem oppdiktede kunngjøringer. Fire ligger i rapportperioden, hvorav to er aktive og én er kommende. Den femte vises som etterslep. Testene bruker syntetiske opplysninger og simulert Gmail API. I tillegg ble parseren kontrollert mot EUs XML-eksempler for åpen konkurranse, tildeling og endring. Testresultat og omfang finnes i [TESTRESULTATER.md](TESTRESULTATER.md).
 
 | Det du ser | Hva du kan gjøre |
 | --- | --- |
 | Nøkkel mangler, 401 eller 403 | Kontroller filnavn, nøkkel og abonnement på Public. Start appen på nytt etter endringer. |
 | HTTP 429 eller ufullstendig rapport | Se avvik i rapporten. Prøv på nytt når Doffin er tilgjengelig. |
 | Meldingen «En henting pågår allerede» | La den andre kjøringen bli ferdig før du trykker igjen. |
-| SMTP-feil | Kontroller avsenderens app-passord, vert og port. Hvis serveren aksepterte sendingen, kan mottakers IT undersøke karantene. |
+| Gmail-feil | Sjekk at Gmail API er aktivert og at samtykket fortsatt gjelder. Ved ubekreftet levering, sjekk Sendt i Gmail før nytt forsøk. |
 | Manglende sted, verdi eller frist | Åpne delkontraktene og original XML. «Ikke oppgitt» brukes når feltet ikke kan fastslås. |
 | Uventet null treff | Se om innhentingen er fullført, kontroller publiseringsdato og sammenlign med CPV-kodene i en konkret kunngjøring. |
 | Port 5000 i bruk | Åpne den eksisterende arbeidsflaten dersom det er denne appen. |

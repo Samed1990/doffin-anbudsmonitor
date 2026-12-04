@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--to-date", type=date.fromisoformat, help="Siste dato")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Lagre rapporten lokalt (standard)")
-    mode.add_argument("--send", action="store_true", help="Send rapporten med konfigurert SMTP-konto")
+    mode.add_argument("--send", action="store_true", help="Send rapporten fra Gmail-kontoen som har godkjent sending")
     parser.add_argument("--no-catch-up", action="store_true", help="Begrens standardsøket til i dag")
     parser.add_argument("--demo", action="store_true", help="Lag eksempel med syntetiske data")
     args = parser.parse_args()
