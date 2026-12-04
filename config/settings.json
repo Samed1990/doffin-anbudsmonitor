@@ -1,5 +1,5 @@
 {
-  "catch_up_days": 0,
+  "catch_up_days": 3,
   "attach_xlsx": false,
   "attach_csv": false,
   "attach_json": false
