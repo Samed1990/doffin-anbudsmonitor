@@ -1,4 +1,5 @@
 import os
+import re
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
@@ -7,9 +8,16 @@ from .gmail import deliver
 from .reports import TEMPLATES, norwegian_date
 
 
+def recipients(value):
+    addresses = [address.strip() for address in re.split(r"[,;]", value) if address.strip()]
+    if not addresses or any(not re.fullmatch(r"[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+", a) for a in addresses):
+        raise DataError("EMAIL_TO må inneholde én eller flere gyldige adresser atskilt med komma.")
+    return addresses
+
+
 def build_message(r, folder, settings, sender, recipient):
     message = EmailMessage()
-    message["From"], message["To"] = sender, recipient
+    message["From"], message["To"] = sender, ", ".join(recipients(recipient))
     message["Date"] = formatdate(localtime=True)
     message["Message-ID"] = make_msgid()
     title = f"Doffin | Bygg og anlegg | {norwegian_date(r['end'])} | {r['active']} nye relevante anbud"

@@ -54,7 +54,7 @@ jobs:
           TO_DATE: ${{ inputs.to_date }}
         run: |
           if [ -n "$FROM_DATE" ]; then python main.py --dry-run --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
-          else python main.py --dry-run --no-catch-up; fi
+          else python main.py --dry-run; fi
 
       - name: Gjenopprett kryptert leveringshistorikk
         if: env.LIVE == 'true'
@@ -89,7 +89,7 @@ jobs:
           TO_DATE: ${{ inputs.to_date }}
         run: |
           if [ -n "$FROM_DATE" ]; then python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
-          else python main.py --send --no-catch-up; fi
+          else python main.py --send; fi
 
       - name: Krypter leveringshistorikken
         if: env.LIVE == 'true'

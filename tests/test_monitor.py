@@ -219,6 +219,15 @@ def test_zero_only_after_success(tmp_path):
         assert ("Ingen nye relevante" in msg.get_body(("plain",)).get_content()) == (not failed)
 
 
+def test_multiple_recipients(tmp_path):
+    report = collect(ExampleClient(),SAMPLE_DAY,SAMPLE_DAY,SAMPLE_DAY,AT,tmp_path,RULES)
+    msg = build_message(report,tmp_path,{}, "sender@example.invalid"," a@example.invalid; b@example.invalid,")
+    assert msg["To"] == "a@example.invalid, b@example.invalid"
+    for bad in ["", "a@example.invalid\nBcc: x@example.invalid", "ikke-en-adresse"]:
+        with pytest.raises(DataError):
+            build_message(report,tmp_path,{}, "sender@example.invalid",bad)
+
+
 def test_dashboard_password(monkeypatch):
     import base64
     import app as web
