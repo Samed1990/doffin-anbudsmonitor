@@ -42,7 +42,7 @@ jobs:
         if: env.LIVE != 'true'
         env:
           DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
-        run: python main.py --dry-run
+        run: python main.py --dry-run --no-catch-up
 
       - name: Gjenopprett kryptert leveringshistorikk
         if: env.LIVE == 'true'
@@ -73,7 +73,7 @@ jobs:
           GMAIL_OAUTH: ${{ secrets.GMAIL_OAUTH }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
-        run: python main.py --send
+        run: python main.py --send --no-catch-up
 
       - name: Krypter leveringshistorikken
         if: env.LIVE == 'true'
