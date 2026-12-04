@@ -1,9 +1,10 @@
 """Lokal, manuell reserve for ingeniøren. Start med python app.py."""
+import os
 import re
 import secrets
 from datetime import datetime
 
-from flask import Flask, abort, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Flask, Response, abort, redirect, render_template, request, send_from_directory, session, url_for
 
 from monitor.api import DataError
 from monitor.core import OSLO, ROOT, UNKNOWN, read_json
@@ -11,10 +12,28 @@ from monitor.reports import norwegian_date
 from monitor.service import data_directory, run
 
 app = Flask(__name__)
-app.config.update(SECRET_KEY=secrets.token_hex(32), TRUSTED_HOSTS=["127.0.0.1", "localhost"],
-                  SESSION_COOKIE_SAMESITE="Strict", MAX_CONTENT_LENGTH=4096)
+# På Render settes hostnavn, passord og SECRET_KEY via miljøvariabler. Lokalt gjelder localhost uten passord.
+HOSTS = [host for host in (os.getenv("RENDER_EXTERNAL_HOSTNAME"), "127.0.0.1", "localhost") if host]
+DEPLOYED = bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+app.config.update(SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32), TRUSTED_HOSTS=HOSTS,
+                  SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=DEPLOYED, MAX_CONTENT_LENGTH=4096)
 app.jinja_env.filters["dato"] = norwegian_date
 RUN = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}")
+
+
+@app.before_request
+def require_password():
+    if request.path == "/healthz":
+        return None
+    password = os.getenv("APP_PASSWORD")
+    if DEPLOYED and not password:
+        abort(503, "APP_PASSWORD mangler. Appen er låst til passord er satt.")
+    if not password:
+        return None
+    auth = request.authorization
+    if auth and secrets.compare_digest(auth.password.encode(), password.encode()):
+        return None
+    return Response("Innlogging kreves.", 401, {"WWW-Authenticate": 'Basic realm="Doffin-monitor"'})
 
 
 def directory(key):
@@ -35,6 +54,11 @@ def dashboard(key=None, error=None):
     session.setdefault("token", secrets.token_urlsafe(24))
     return render_template("dashboard.html", r=report, key=key, error=error, unknown=UNKNOWN,
                            today=datetime.now(OSLO).date().isoformat())
+
+
+@app.get("/healthz")
+def healthz():
+    return "ok"
 
 
 @app.get("/")

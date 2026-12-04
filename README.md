@@ -130,6 +130,10 @@ Eksempelet dekker fem oppdiktede kunngjøringer. Fire ligger i rapportperioden, 
 
 Kommandolinjen gir avslutningskode 0 ved fullført rapport, 2 for en generert, ufullstendig rapport og 1 ved en stoppende driftsfeil. Feil i argumentene gir også 2.
 
+## Deploy Flask på Render
+
+[render.yaml](render.yaml) beskriver en webtjeneste på Render. Opprett den via **New → Blueprint** og velg repoet. Fyll inn `DOFFIN_API_KEY` og `APP_PASSWORD` når Render spør. Appen krever passord (HTTP Basic, brukernavn valgfritt) og svarer 503 til `APP_PASSWORD` er satt. Gratisplanen sover ved inaktivitet og mister rapportene ved omstart. E-postutsendelsen kjører fortsatt i GitHub Actions, ikke på Render.
+
 ## Senere automatisk kjøring
 
 Du har valgt **Git på PC-en og kl. 08.15 norsk tid på hverdager**. Følg [GitHub-oppsettet trinn for trinn](oppsett/GITHUB.md) når du vil publisere. Den ferdige malen ligger i [oppsett/tender-monitor.yml](oppsett/tender-monitor.yml). Den blir aktiv først når du kopierer den til workflow-mappen og publiserer den. E-post aktiveres separat. Hver kjøring bruker ny runner og gjenoppretter kryptert leveringshistorikk fra cache ved sending. Rapporter og rådata publiseres ikke. I offentlige repoer kan planlagte kjøringer deaktiveres etter 60 dager uten aktivitet. [GitHubs dokumentasjon om tidsplaner](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)

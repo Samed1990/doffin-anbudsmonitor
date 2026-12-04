@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: doffin-anbudsmonitor
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # Én arbeider holder låsen og leveringshistorikken konsistent. Henting kan ta minutter.
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 600
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DOFFIN_DATA_DIR
+        value: /tmp/doffin
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DOFFIN_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false

@@ -219,6 +219,21 @@ def test_zero_only_after_success(tmp_path):
         assert ("Ingen nye relevante" in msg.get_body(("plain",)).get_content()) == (not failed)
 
 
+def test_dashboard_password(monkeypatch):
+    import base64
+    import app as web
+    client = web.app.test_client()
+    monkeypatch.setattr(web, "DEPLOYED", True)
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    assert client.get("/").status_code == 503 and client.get("/healthz").status_code == 200
+    monkeypatch.setenv("APP_PASSWORD", "hemmelig")
+    assert client.get("/").status_code == 401
+    wrong = {"Authorization": "Basic " + base64.b64encode(b"x:feil").decode()}
+    assert client.get("/", headers=wrong).status_code == 401
+    right = {"Authorization": "Basic " + base64.b64encode(b"x:hemmelig").decode()}
+    assert client.get("/", headers=right).status_code == 200
+
+
 def test_dashboard(tmp_path,monkeypatch):
     import app as web
     monkeypatch.setattr(web,"ROOT",tmp_path)
