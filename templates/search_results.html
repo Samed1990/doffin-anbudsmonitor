@@ -1,0 +1,38 @@
+{% macro period_label(first, last) -%}
+  {% if first and last %}{{ first.isoformat()|dato }} – {{ last.isoformat()|dato }}{% elif first %}Fra {{ first.isoformat()|dato }}{% elif last %}Til og med {{ last.isoformat()|dato }}{% else %}Alle år{% endif %}
+{%- endmacro %}
+<section class="panel" aria-labelledby="results-title">
+  <h2 id="results-title">Søkeresultater for «{{ query }}»</h2>
+  {% if search_error %}
+    <p class="alert" role="alert">{{ search_error }}</p>
+  {% else %}
+    <p class="meta">{{ period_label(start, end) }} · {{ results.total }} treff hos Doffin{% if results.pages %} · Side {{ page }} av {{ results.pages }}{% endif %}</p>
+    {% if start or end %}<p><a href="{{ url_for('search', q=query) }}">Vis søket for alle år</a></p>{% endif %}
+    {% if results.accessible < results.total %}
+      <div class="notice">Doffin gir tilgang til {{ results.accessible }} treff om gangen.
+        {% if results.periods %}Velg en periode for å se flere treff.
+          <nav aria-label="Del søket i perioder">{% for first,last in results.periods %}<a href="{{ url_for('search', q=query, fra=first, til=last) }}">{{ period_label(first, last) }}</a>{% endfor %}</nav>
+        {% else %}Selv denne dagen overstiger grensen. Prøv en mer presis søketekst.{% endif %}
+      </div>
+    {% endif %}
+    {% if results.rows %}
+      <div class="tablewrap" tabindex="0" aria-label="Søkeresultater"><table>
+        <thead><tr><th>Anskaffelse</th><th>Oppdragsgiver</th><th>Publisert</th><th>Mer info</th></tr></thead>
+        <tbody>{% for hit in results.rows %}
+          <tr><td><a href="https://www.doffin.no/notices/{{ hit.id }}">{{ hit.heading or hit.id }}</a></td>
+            <td>{{ (hit.buyer or [])|selectattr('name')|map(attribute='name')|join(', ') or unknown }}</td>
+            <td>{{ hit.publicationDate|dato }}</td>
+            <td><details><summary>Vis detaljer</summary><p class="multiline">{{ hit.description or unknown }}</p><small>Doffin-ID {{ hit.id }}</small></details></td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+    {% elif not results.total %}<p>Ingen kunngjøringer traff søket.</p>
+    {% else %}<p>Doffin returnerte ingen treff på denne siden.</p>{% endif %}
+    {% if results.pages > 1 or page > 1 %}
+      <nav class="search-pages" aria-label="Resultatsider">
+        {% if page > 1 %}<a rel="prev" href="{{ url_for('search', q=query, fra=start, til=end, page=page-1) }}">← Forrige side</a>{% endif %}
+        {% if page < results.pages %}<a rel="next" href="{{ url_for('search', q=query, fra=start, til=end, page=page+1) }}">Neste side →</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endif %}
+</section>

@@ -1,6 +1,6 @@
 # Sett opp GitHub selv fra PC-en
 
-Planen er mandag–fredag kl. **08.15 i Europe/Oslo**, også etter skifte mellom sommer- og vintertid. Du oppretter repoet og gjennomfører hver kommando selv. Malen ligger i denne mappen for at du skal velge når den tas i bruk.
+Planen er mandag–søndag kl. **08.15 i Europe/Oslo**, også etter skifte mellom sommer- og vintertid. Du oppretter repoet og gjennomfører hver kommando selv. Malen ligger i denne mappen for at du skal velge når den tas i bruk.
 
 ## 1. Opprett repoet
 

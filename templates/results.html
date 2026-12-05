@@ -6,8 +6,12 @@
 {% for period, title in [('Rapportperiode','Kunngjøringer i perioden'), ('Etterslep','Fra tidligere dager')] %}
 {% set rows = r.records|selectattr('period','equalto',period)|list %}
 {% if rows or period == 'Rapportperiode' %}<section class="panel"><div class="sectionhead"><h2>{{ title }}</h2><span class="meta">{{ rows|length }} treff</span></div>
-{% if rows %}<div class="tablewrap" tabindex="0" aria-label="{{ title }}"><table><thead><tr>{% for h in ['Anskaffelse','Oppdragsgiver','Sted','Kategori','CPV','Estimert verdi','Publisert','Tilbudsfrist','Dager igjen','Status','Doffin'] %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
-{% for n in rows %}<tr><td><a href="#n-{{ n.id }}">{{ n.title }}</a></td><td>{{ n.buyer }}</td><td>{{ n.place }}</td><td>{{ n.categories|join(', ') }}</td><td>{{ n.codes|join(', ') }}</td><td>{{ n.estimate }}</td><td>{{ n.published|dato }}</td><td>{{ n.deadline|dato }}</td><td><span class="pill {{ 'neutral' if n.days is none or n.days < 0 else 'urgent' if n.days <= 3 else 'soon' if n.days <= 7 else 'later' }}">{{ n.days if n.days is not none else unknown }}</span></td><td>{{ n.status }}</td><td>{% if r.demo %}{{ n.id }}{% else %}<a href="{{ n.url }}">{{ n.id }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if rows %}<div class="tablewrap" tabindex="0" aria-label="{{ title }}"><table><thead><tr>{% for h in ['Anskaffelse','Oppdragsgiver','Sted','Kategori','CPV','Estimert verdi','Publisert','Tilbudsfrist','Dager igjen','Status','Mer info'] %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
+{% for n in rows %}<tr>
+<td>{% if n.url and not r.demo %}<a href="{{ n.url }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</td>
+<td>{{ n.buyer }}</td><td>{{ n.place }}</td><td>{{ n.categories|join(', ') }}</td><td>{{ n.codes|join(', ') }}</td><td>{{ n.estimate }}</td><td>{{ n.published|dato }}</td><td>{{ n.deadline|dato }}</td><td><span class="pill {{ 'neutral' if n.days is none or n.days < 0 else 'urgent' if n.days <= 3 else 'soon' if n.days <= 7 else 'later' }}">{{ n.days if n.days is not none else unknown }}</span></td><td>{{ n.status }}</td>
+<td><a href="#n-{{ n.id }}" aria-label="Vis detaljer for {{ n.title }}">Vis detaljer</a></td>
+</tr>{% endfor %}</tbody></table></div>
 {% elif r.complete %}<p>Ingen nye relevante kunngjøringer ble funnet i perioden.</p>{% else %}<p>Ingen bekreftede treff i den delen som ble hentet.</p>{% endif %}</section>{% endif %}{% endfor %}
 {% if r.records %}<section class="panel"><h2>Detaljer og treffgrunnlag</h2>{% for n in r.records %}<details id="n-{{ n.id }}"><summary>{{ n.title }} <small>{{ n.id }}</small></summary><p class="multiline">{{ n.description }}</p><h3>CPV-treff</h3><ul>{% for m in n.matches %}<li>{{ m.code }} · {{ m.category }} · {{ m.scope }} · {{ m.kind }} · {{ m.reason }}</li>{% endfor %}</ul>
 <dl>{% for k,v in n.fields.items() %}<dt>{{ k }}</dt><dd>{{ v or unknown }}</dd>{% endfor %}</dl>

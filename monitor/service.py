@@ -1,7 +1,7 @@
 """En kjøring fra søk til lokal rapport. Bare CLI kan be om e-post."""
 import os
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -100,11 +100,9 @@ def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=No
             start = focus
             if automatic_period and catch_up:
                 window = settings["catch_up_days"]
-                if type(window) is not int or window < 0:
-                    raise DataError("catch_up_days må være et ikke-negativt heltall.")
+                if type(window) is not int or window not in (0, 1):
+                    raise DataError("catch_up_days må være 0 (i dag) eller 1 (i går og i dag).")
                 start = focus - timedelta(days=window)
-                if ledger["last"] and window:
-                    start = min(start, date.fromisoformat(ledger["last"]) - timedelta(days=window))
             own_client = client is None
             client = client or Doffin(os.getenv("DOFFIN_API_KEY"))
             folder = work / "output" / (at.strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:8])

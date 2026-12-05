@@ -3,11 +3,22 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script defer src="{{ url_for('static', filename='dashboard.js') }}"></script></head>
 <body><header class="mast"><div class="wrap nav"><a class="brand" href="/"><span class="mark" aria-hidden="true">▥</span> Anbudsmonitor</a><span>Doffin <span aria-hidden="true">/</span> Arbeidsflate</span></div></header>
 <main class="wrap"><section class="hero"><div><p class="eyebrow">MANUELL HENTING</p><h1>Anbudsoversikt</h1><p class="lead">Se hvilke kunngjøringer som treffer prosjektets CPV-koder.</p></div>
-<form action="/hent" method="post" id="fetch"><input type="hidden" name="token" value="{{ session.token }}"><button type="submit">↓ &nbsp; Hent dagens anbud</button><small>{{ today|dato }} · Norsk tid</small></form></section>
+<form action="/hent" method="post" id="fetch"><input type="hidden" name="token" value="{{ session.token }}"><button type="submit">↓ &nbsp; Hent anbud</button><small>{{ today|dato }} · Norsk tid</small></form></section>
+<form class="archive-search" action="{{ url_for('search') }}" method="get" role="search">
+  <label for="search-query">Søk i Doffin</label>
+  <div class="search-controls">
+    <input type="search" name="q" id="search-query" list="search-terms" value="{{ query|default('') }}" placeholder="Søk i titler og beskrivelser fra alle år" maxlength="250" required>
+    <datalist id="search-terms">{% for group, words in suggestions.items() %}{% for word in words %}<option value="{{ word }}">{{ group }}</option>{% endfor %}{% endfor %}</datalist>
+    <button type="submit">Søk</button>
+    <button type="submit" class="secondary" form="clear-search">Tøm</button>
+  </div>
+</form>
+<form id="clear-search" action="{{ url_for('show', key=key) if key else url_for('index') }}" method="get"></form>
 {% if error %}<div class="alert" role="alert"><strong>Hentingen stoppet.</strong> {{ error }} <a href="/">Til oversikten</a></div>{% endif %}
 {% if key == 'eksempel' %}<p class="notice"><strong>Eksempelvisning</strong> · Alle kunngjøringene her er oppdiktede. <a href="/">Tilbake til arbeidsflaten</a></p>{% endif %}
-{% if r %}<div class="sectionhead"><h2>Rapport for {{ r.focus|dato }}{% if r.focus != r.end %} – {{ r.end|dato }}{% endif %}</h2>
+{% if searching %}{% include 'search_results.html' %}
+{% elif r %}<div class="sectionhead"><h2>Rapport for {{ r.focus|dato }}{% if r.focus != r.end %} – {{ r.end|dato }}{% endif %}</h2>
 <nav aria-label="Last ned rapport"><span>Last ned</span> {% for ext in ['xlsx','html','csv','json'] %}<a href="{{ url_for('download', key=key, ext=ext) }}">{{ ext|upper }}</a> {% endfor %}</nav></div>
 {% include 'results.html' %}
-{% else %}<section class="empty"><span class="symbol" aria-hidden="true">≡</span><h2>Ingen rapport er hentet ennå</h2><p>Hent dagens kunngjøringer fra Doffin, eller utforsk en ferdig rapport med eksempeldata.</p><a href="/rapport/eksempel">Åpne eksempelrapport →</a></section>{% endif %}
+{% else %}<section class="empty"><span class="symbol" aria-hidden="true">≡</span><h2>Ingen rapport er hentet ennå</h2><p>Hent de siste kunngjøringene fra Doffin, eller utforsk en ferdig rapport med eksempeldata.</p><a href="/rapport/eksempel">Åpne eksempelrapport →</a></section>{% endif %}
 </main><footer class="wrap">Doffin-monitor <span>Offentlige anskaffelser · Norge</span></footer></body></html>

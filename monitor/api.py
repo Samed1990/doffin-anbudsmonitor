@@ -2,13 +2,17 @@
 import json
 import re
 import time
+from datetime import date, timedelta
 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from .core import local_date
+
 BASE = "https://api.doffin.no/public/v2"
 NOTICE_ID = re.compile(r"[0-9]{4}-[0-9]{5,8}")
+SEARCH_PAGE_SIZE = 100
 
 
 class DataError(Exception):
@@ -17,6 +21,18 @@ class DataError(Exception):
 
 class AccessError(DataError):
     pass
+
+
+def search_response(data):
+    try:
+        obj = json.loads(data, strict=False)
+        rows, total = obj["hits"], obj["numHitsTotal"]
+        limit = obj.get("numHitsAccessible", total)
+        if not isinstance(rows, list) or not all(type(n) is int and n >= 0 for n in (total, limit)):
+            raise ValueError
+        return rows, total, min(total, limit)
+    except (ValueError, KeyError, TypeError):
+        raise DataError("Ukjent format i søkeresultatet.") from None
 
 
 class Doffin:
@@ -58,14 +74,9 @@ class Doffin:
                 break
             (raw / f"{day}-side-{page}.json").write_bytes(data)
             try:
-                obj = json.loads(data, strict=False)
-                rows = obj["hits"]
-                count = obj["numHitsTotal"]
-                limit = obj.get("numHitsAccessible", count)
-                if not isinstance(rows, list) or not all(type(n) is int and n >= 0 for n in (count, limit)):
-                    raise ValueError
-            except (ValueError, KeyError, TypeError):
-                errors.append(f"{day}, side {page}: Ukjent format i søkeresultatet.")
+                rows, count, limit = search_response(data)
+            except DataError as exc:
+                errors.append(f"{day}, side {page}: {exc}")
                 break
             if total is None:
                 total, accessible = count, min(count, limit)
@@ -82,6 +93,38 @@ class Doffin:
         if total is not None and (len(hits) != total or accessible < total):
             errors.append(f"{day}: {len(hits)} unike av {total} forventede treff ({accessible} tilgjengelige).")
         return hits
+
+    def search_text(self, query, page, start=None, end=None):
+        params = {"searchString": query, "page": page, "numHitsPerPage": SEARCH_PAGE_SIZE,
+                  "sortBy": "PUBLICATION_DATE_DESC"}
+        if start:
+            params["issueDateFrom"] = start.isoformat()
+        if end:
+            params["issueDateTo"] = end.isoformat()
+        rows, total, accessible = search_response(self.get("/search", params))
+        notices = {}
+        for hit in rows:
+            if not isinstance(hit, dict) or not isinstance(hit.get("id"), str) or not NOTICE_ID.fullmatch(hit["id"]):
+                raise DataError("Ugyldig Doffin-ID i søkeresultatet.")
+            try:
+                published = local_date(hit.get("publicationDate"))
+            except (ValueError, TypeError):
+                published = None
+            notices[hit["id"]] = {**hit, "publicationDate": published.isoformat() if published else None}
+        # Del et avkortet søk i to sammenhengende datointervaller. Åpne grenser
+        # bevares, slik at også de eldste treffene kan nås.
+        periods = []
+        if accessible < total and (not start or not end or start < end):
+            if start:
+                last = end or max(date.today(), start)
+                pivot = start + (last - start) // 2
+            else:
+                last = end or date.today()
+                pivot = date(last.year - 1, 12, 31) if last.year > 1 else date.min
+            if pivot < date.max and (not end or pivot < end):
+                periods = [(start, pivot), (pivot + timedelta(days=1), end)]
+        return dict(rows=list(notices.values()), total=total, accessible=accessible, periods=periods,
+                    pages=(accessible + SEARCH_PAGE_SIZE - 1) // SEARCH_PAGE_SIZE)
 
     def detail(self, notice_id):
         if not NOTICE_ID.fullmatch(notice_id):

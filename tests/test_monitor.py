@@ -22,8 +22,9 @@ AT = datetime(2026, 3, 9, 8, 15, tzinfo=OSLO)
 def test_word_config():
     path = ROOT/"CPV.docx"
     if path.exists():
-        from import_cpv import read_rules
+        from import_cpv import read_rules, read_search_terms
         assert read_rules(path) == RULES
+        assert read_search_terms(path, RULES) == read_json(ROOT/"config/search_terms.json")
     unique = set().union(*RULES["exact"].values(), RULES["subcategories"])
     assert len(unique) == 416 and "09320000" in unique
     assert len(RULES["subcategories"]) == 4
@@ -178,11 +179,16 @@ def test_delivery_state_and_manual_independence(tmp_path):
     assert not (tmp_path/"state/delivery.json").exists()
     with patch("monitor.mail.send_report"):
         report,_ = run(send=True,work=tmp_path,client=client,at=AT)
+        assert report["start"] == (SAMPLE_DAY - timedelta(days=1)).isoformat()
         assert report["active"] == 2 and report["catchup"] == 1
         repeat,_ = run(send=True,work=tmp_path,client=client,at=AT)
         assert not repeat["records"]
-        recovered,_ = run(send=True,work=tmp_path,client=client,at=AT+timedelta(days=9))
-        assert recovered["start"] == (SAMPLE_DAY - timedelta(days=3)).isoformat()
+        sunday = AT + timedelta(days=6)
+        with patch.object(client, "search", wraps=client.search) as search:
+            run(send=True, work=tmp_path, client=client, at=sunday)
+        assert [call.args[0] for call in search.call_args_list] == [
+            sunday.date() - timedelta(days=1), sunday.date()
+        ]
     manual,_ = run(catch_up=False,work=tmp_path,client=client,at=AT)
     assert manual["relevant"] == 4 and manual["catchup"] == 0
 
@@ -248,7 +254,7 @@ def test_dashboard(tmp_path,monkeypatch):
     monkeypatch.setattr(web,"ROOT",tmp_path)
     monkeypatch.setattr(web,"data_directory",lambda: tmp_path)
     client = web.app.test_client()
-    assert "Hent dagens anbud" in client.get("/").get_data(as_text=True)
+    assert "Hent anbud" in client.get("/").get_data(as_text=True)
     assert client.post("/hent").status_code == 403
     with client.session_transaction() as session:
         token = session["token"]
@@ -256,7 +262,15 @@ def test_dashboard(tmp_path,monkeypatch):
         assert client.post("/hent",data={"token":token}).status_code == 503
     with patch("app.run",side_effect=lambda **kw: run(**kw,work=tmp_path,client=ExampleClient(),at=AT)):
         response = client.post("/hent",data={"token":token},follow_redirects=True)
-        assert response.status_code == 200 and "Treff per fagområde" in response.get_data(as_text=True)
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200 and "Treff per fagområde" in html
+        assert "Søkt fra 08.03.2026 til 09.03.2026" in html
+        assert "<th>Mer info</th>" in html
+        for notice_id, title in [("2026-900001", "Utskifting av vannledning ved Furulia"),
+                                 ("2026-900005", "Oppgradering av pumpestasjon")]:
+            assert f'<td><a href="https://www.doffin.no/notices/{notice_id}">{title}</a></td>' in html
+            assert f'<a href="#n-{notice_id}" aria-label="Vis detaljer for {title}">Vis detaljer</a>' in html
+            assert f'<details id="n-{notice_id}">' in html
         key = response.request.path.split("/")[-1]
         assert client.get(f"/last-ned/{key}/xlsx").data[:2] == b"PK"
         assert client.get(f"/last-ned/{key}/env").status_code == 404

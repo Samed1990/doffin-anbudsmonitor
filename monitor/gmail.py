@@ -49,6 +49,16 @@ def deliver(message):
     try:
         response = requests.post(SEND_URL, headers={"Authorization": f"Bearer {token}"}, json={"raw": raw},
                                  timeout=45, allow_redirects=False)
+        if response.status_code == 403:
+            try:
+                error = response.json().get("error", {})
+                reasons = {item.get("reason") for item in error.get("errors", []) + error.get("details", [])}
+            except (AttributeError, TypeError, ValueError):
+                reasons = set()
+            if reasons & {"SERVICE_DISABLED", "accessNotConfigured"}:
+                raise DataError("Google avviste sendingen: Aktiver Gmail API i Google Cloud-prosjektet som eier OAuth-klienten.")
+            if reasons & {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"}:
+                raise DataError("Google avviste sendingen: Kontroller gmail.send-samtykket og koble til på nytt.")
         if response.status_code != 200:
             raise DataError(f"Gmail bekreftet ikke sendingen (HTTP {response.status_code}).")
         if not response.json().get("id"):

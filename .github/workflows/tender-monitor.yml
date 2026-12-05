@@ -2,7 +2,7 @@ name: Doffin anbudsmonitor
 
 on:
   schedule:
-    - cron: '15 8 * * 1-5'
+    - cron: '15 8 * * *'
       timezone: Europe/Oslo
   workflow_dispatch:
     inputs:

@@ -1,6 +1,6 @@
 # Anbudsmonitor for Doffin
 
-Hent offentlige kunngjøringer, se hvilke av de 416 godkjente CPV-kodene som treffer, og åpne den aktuelle konkurransen på Doffin. Flask-knappen henter dagens kunngjøringer og lager en rapport på PC-en. Kommandolinjen bruker samme kode og kan i tillegg sende rapporten som e-post.
+Hent offentlige kunngjøringer, se hvilke av de 416 godkjente CPV-kodene som treffer, og åpne den aktuelle konkurransen på Doffin. Flask-knappen henter kunngjøringer fra i dag og i går og lager en rapport på PC-en. Kommandolinjen bruker samme kode og kan i tillegg sende rapporten som e-post.
 
 ## Prøv først
 
@@ -28,9 +28,17 @@ På Linux kan du bruke `python3 -m venv .venv` og `.venv/bin/python` i de samme 
 1. Abonner på **Public** i [Doffins API-portal](https://dof-notices-prod-api.developer.azure-api.net/) og hent abonnementets nøkkel.
 2. Åpne `%LOCALAPPDATA%` i Filutforsker og opprett mappen `Doffin-monitor`. Kopier prosjektets `.env.example` dit og gi kopien navnet `.env`. Slå på visning av filtyper i Filutforsker, slik at filen får riktig navn.
 3. Åpne kopien i en teksteditor. Fyll inn nøkkelen etter `DOFFIN_API_KEY=`. E-postoppsettet kan vente til du ønsker utsendelse. Lagre filen og start Flask på nytt dersom den allerede kjører.
-4. Trykk **Hent dagens anbud**. Appen viser antall hentede kunngjøringer, aktive og kommende anskaffelser, fagfordeling og begrunnelse for hvert treff. Trykk på en tittel og åpne detaljene. Last ned rapporten via **XLSX**, **HTML**, **CSV** eller **JSON**.
+4. Trykk **Hent anbud**. Appen viser antall hentede kunngjøringer, aktive og kommende anskaffelser, fagfordeling og begrunnelse for hvert treff. Trykk på tittelen i **Anskaffelse** for å åpne kunngjøringen på Doffin. Velg **Vis detaljer** i kolonnen **Mer info** for å lese beskrivelsen og se CPV-treffene i appen. Last ned rapporten via **XLSX**, **HTML**, **CSV** eller **JSON**.
 
 Prosessens miljøvariabler har høyest prioritet, deretter kommer den lokale konfigurasjonsfilen og til slutt en eventuell `.env` i prosjektmappen. Windows bruker som standard **%LOCALAPPDATA%\Doffin-monitor** til ekte rapporter og leveringshistorikk. Det holder dem utenfor prosjektets OneDrive-mappe. På Linux er standarden prosjektmappen. Sett `DOFFIN_DATA_DIR` til en absolutt mappe for å velge en annen lagringsplass.
+
+## Søk i Doffin
+
+Skriv et ord eller en frase under **Anbudsoversikt** og trykk Enter eller **Søk**. Søket går direkte til Doffin og omfatter titler og beskrivelser fra alle tilgjengelige år, også kunngjøringer uten treff i prosjektets CPV-koder. **Tøm** tar deg tilbake til rapporten. Resultatene kommer som JSON, én side om gangen. Tittelen åpner Doffin, og **Vis detaljer** viser beskrivelsen.
+
+Søkeforslagene kommer fra Word-profilene for sprinkler, havbruk, sykkeltelling, VVS, verktøy og avfall, supplert med utvalgte kodebeskrivelser for vei, anlegg, vann og avløp. Flerordsfraser beholdes samlet. Forslagene bruker vanlige ord uten profilens jokertegn og utelatelsesord. Du kan også skrive din egen tekst.
+
+Ved brede søk viser appen totalt antall treff og Doffins grense per spørring. Velg et av datointervallene over tabellen for å bla videre i den delen av arkivet. Intervallene kan deles videre helt ned til én dag. [Beskrivelse av Doffins søkeparametere](https://github.com/sondreskarsten/doffin-collector/blob/main/docs/vignette-api-specification.md)
 
 ## Prosjektkart
 
@@ -67,7 +75,7 @@ flowchart LR
 .\.venv\Scripts\python.exe main.py --from-date 2026-12-01 --to-date 2026-12-04 --dry-run
 ```
 
-Første kommando henter dagens kunngjøringer og sjekker tidligere dager for etterslep. Andre kommando tilsvarer knappen i Flask. Med eksplisitte datoer gjelder rapportperioden du velger. Aktivitetsstatus og dager igjen vurderes ved kjøringstidspunktet. API-et gir dagens tilgjengelige versjon av historiske kunngjøringer.
+Første kommando søker i dag og i går, slik Flask-knappen gjør. Andre kommando søker bare i dag. Med eksplisitte datoer gjelder rapportperioden du velger. Aktivitetsstatus og dager igjen vurderes ved kjøringstidspunktet. API-et gir dagens tilgjengelige versjon av historiske kunngjøringer.
 
 **Utdata.** Hver kjøring får en egen mappe under `output/` i valgt datamappe. Der ligger `rapport.html`, `rapport.xlsx`, `rapport.csv`, `rapport.json` og `originaler/`. Originalene inneholder de mottatte JSON-sidene og nedlastede XML-dokumentene slik de kom fra API-et. Excel har åtte ark med oversikt, aktive konkurranser, planlagte anskaffelser, endringer og resultater, delkontrakter, CPV-analyse, alle datafelter og kjøringslogg. JSON og originalfilene bevarer lange tekster utover Excels cellegrense.
 
@@ -94,7 +102,7 @@ Publiseringsdatoen kontrolleres mot `publicationDate` i norsk tid. `issueDate` k
 
 Publiserte målinger viser en tilgjengelighetsgrense på rundt 1 000 treff per spørring og mulige dubletter på tvers av sider. Dagsvise søk reduserer problemet. Dersom én dag overskrider grensen, står avviket i rapporten. API-et kan også innføre forsinkelser eller andre grenser. Klienten bruker tidsavbrudd, en kort pause mellom kall, opptil tre forsøk etter første feil ved midlertidige feil og respekterer `Retry-After`. En vedvarende 400 eller 404 gir avvik, mens 401 eller 403 stanser kjøringen. Den eksakte daggrensen i `issueDateFrom/To` og faktisk dekningsgrad for ditt abonnement trenger en autentisert prøve. [Doffin-portalen](https://dof-notices-prod-api.developer.azure-api.net/) · [publiserte målinger og svarfelter](https://github.com/sondreskarsten/doffin-collector/blob/main/docs/vignette-api-specification.md) · [EUs eForms-eksempler](https://github.com/OP-TED/eForms-SDK/tree/develop/examples/notices)
 
-**Etterslep.** `catch_up_days` i `config/settings.json` er 3 som standard. Det dekker en vanlig helg. Etter et lengre opphold brukes også siste vellykkede automatiske leveringsdato med overlapp. Tidligere treff vises under «Fra tidligere dager». Forsinkelser utover overlappsvinduet kan kreve et historisk søk. Velg 0 for dagens dato alene.
+**Etterslep.** `catch_up_days` i `config/settings.json` er 1 som standard. Standardsøket dekker i dag og i går i norsk tid, også etter et lengre opphold. Gårsdagens treff vises under «Fra tidligere dager». Bruk et eksplisitt datosøk for eldre kunngjøringer. Velg 0 for dagens dato alene.
 
 **Leveringshistorikk.** En komplett standardkjøring med `--send` oppdaterer `state/delivery.json` først når Gmail API har returnert en meldings-ID. Filen inneholder dato og leverte Doffin-ID-er. Manuell visning, datostyrte oppslag og dry-run forskyver aldri den automatiske historikken. En lås beskytter parallelle kjøringer som deler datamappe. En ufullstendig e-post, et krasj rett etter Gmails aksept eller tap av historikken kan føre til ny levering. API-et gir ingen garanti for nøyaktig én levering eller plassering i mottakerens innboks.
 
@@ -136,6 +144,6 @@ Kommandolinjen gir avslutningskode 0 ved fullført rapport, 2 for en generert, u
 
 ## Senere automatisk kjøring
 
-Du har valgt **Git på PC-en og kl. 08.15 norsk tid på hverdager**. Følg [GitHub-oppsettet trinn for trinn](oppsett/GITHUB.md) når du vil publisere. Den ferdige malen ligger i [oppsett/tender-monitor.yml](oppsett/tender-monitor.yml). Den blir aktiv først når du kopierer den til workflow-mappen og publiserer den. E-post aktiveres separat. Hver kjøring bruker ny runner og gjenoppretter kryptert leveringshistorikk fra cache ved sending. Rapporter og rådata publiseres ikke. I offentlige repoer kan planlagte kjøringer deaktiveres etter 60 dager uten aktivitet. [GitHubs dokumentasjon om tidsplaner](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+Kjøringen er planlagt **hver dag kl. 08.15 norsk tid**. Følg [GitHub-oppsettet trinn for trinn](oppsett/GITHUB.md) når du vil publisere. Den ferdige malen ligger i [oppsett/tender-monitor.yml](oppsett/tender-monitor.yml). Den blir aktiv først når du kopierer den til workflow-mappen og publiserer den. E-post aktiveres separat. Hver kjøring bruker ny runner og gjenoppretter kryptert leveringshistorikk fra cache ved sending. Rapporter og rådata publiseres ikke. I offentlige repoer kan planlagte kjøringer deaktiveres etter 60 dager uten aktivitet. [GitHubs dokumentasjon om tidsplaner](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 Lokal bruk krever PC, nettforbindelse, Doffin-tilgang og eventuelt en eksisterende e-postkonto. Programmet bruker åpne Python-biblioteker. Ingen KI-tjeneste, Premium-connector eller separat server er nødvendig. Videreutvikling kan for eksempel være en bedriftstilpasset avsender med OAuth eller flere godkjente CPV-profiler.

@@ -1,0 +1,89 @@
+{
+  "Sprinkler": [
+    "sprinkling",
+    "sprinkler",
+    "sprinkelanlegg"
+  ],
+  "Havbruk": [
+    "landbaserte oppdrettsanlegg",
+    "landbasert oppdrettsanlegg",
+    "fiskeoppdrett",
+    "oppdrett",
+    "akvakultur",
+    "aquakultur",
+    "settefiskanlegg",
+    "havbruk"
+  ],
+  "Samferdsel": [
+    "sykkelteller",
+    "sykkeltelling",
+    "telling av sykler"
+  ],
+  "VVS": [
+    "meteorologiske",
+    "værstasjon",
+    "slamavskillere",
+    "varmepumper",
+    "pumper",
+    "armatur",
+    "ventiler",
+    "varmeprodukter",
+    "isolasjon",
+    "trykkrør",
+    "avløpsrør",
+    "brannslukkingsmat",
+    "brannslukkemat",
+    "varmtvannsberedere",
+    "beredere",
+    "minikjøkken",
+    "dusjkabinett",
+    "dusj",
+    "boblekar",
+    "badekar",
+    "vaskeromsmøbler",
+    "vaskeroms møbler",
+    "vaskerom møbler",
+    "baderomsutstyr",
+    "baderomsmøbler",
+    "sanitærarmatur",
+    "servanter",
+    "klosetter",
+    "sanitærutstyr",
+    "aqua",
+    "trykkluft",
+    "kjøling",
+    "kulde",
+    "sprinkler",
+    "vvs"
+  ],
+  "Verktøy og utstyr": [
+    "håndverktøy",
+    "verktøy",
+    "festemidler",
+    "festemiddel",
+    "vernebekledning",
+    "vernetøy",
+    "arbeidstøy",
+    "arbeidsklær",
+    "værstasjon",
+    "nødlysarmatur"
+  ],
+  "Avfall": [
+    "avfallscontainer",
+    "komprimeringssystem",
+    "avfallskomprimator",
+    "avfallsbeholder"
+  ],
+  "Bygg, anlegg og samferdsel": [
+    "trafikkstyringsutstyr",
+    "autovern",
+    "støyskjerm",
+    "planskilt veikryss"
+  ],
+  "Vann, avløp og rør": [
+    "utstyr til avløpsarbeid",
+    "pumper",
+    "pumpestasjoner",
+    "kloakkledninger"
+  ]
+}
