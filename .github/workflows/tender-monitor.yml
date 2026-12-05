@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       from_date:
-        description: Første dato (ÅÅÅÅ-MM-DD). Tom = vanlig kjøring med 3 dagers etterslep
+        description: Første dato (ÅÅÅÅ-MM-DD). Tom = i går og i dag
         type: string
         default: ''
       to_date:

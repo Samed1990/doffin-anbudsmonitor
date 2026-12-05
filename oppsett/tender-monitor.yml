@@ -10,6 +10,14 @@ on:
         description: Send rapporten til konfigurert mottaker
         type: boolean
         default: false
+      from_date:
+        description: Første dato (ÅÅÅÅ-MM-DD). Tom = i går og i dag
+        type: string
+        default: ''
+      to_date:
+        description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato; brukes bare sammen med første dato
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -42,7 +50,11 @@ jobs:
         if: env.LIVE != 'true'
         env:
           DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
-        run: python main.py --dry-run
+          FROM_DATE: ${{ inputs.from_date }}
+          TO_DATE: ${{ inputs.to_date }}
+        run: |
+          if [ -n "$FROM_DATE" ]; then python main.py --dry-run --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
+          else python main.py --dry-run; fi
 
       - name: Gjenopprett kryptert leveringshistorikk
         if: env.LIVE == 'true'
@@ -73,14 +85,18 @@ jobs:
           GMAIL_OAUTH: ${{ secrets.GMAIL_OAUTH }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
-        run: python main.py --send
+          FROM_DATE: ${{ inputs.from_date }}
+          TO_DATE: ${{ inputs.to_date }}
+        run: |
+          if [ -n "$FROM_DATE" ]; then python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
+          else python main.py --send; fi
 
       - name: Krypter leveringshistorikken
         if: env.LIVE == 'true'
         env:
           STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
         run: |
-          printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json
+          if test -f state/delivery.json; then printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json; fi
 
       - name: Behold kryptert historikk til neste kjøring
         if: env.LIVE == 'true'

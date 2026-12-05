@@ -243,6 +243,7 @@ def test_dashboard_password(monkeypatch):
     assert client.get("/").status_code == 503 and client.get("/healthz").status_code == 200
     monkeypatch.setenv("APP_PASSWORD", "hemmelig")
     assert client.get("/").status_code == 401
+    assert client.get("/sok?q=sprinkler").status_code == 401
     wrong = {"Authorization": "Basic " + base64.b64encode(b"x:feil").decode()}
     assert client.get("/", headers=wrong).status_code == 401
     right = {"Authorization": "Basic " + base64.b64encode(b"x:hemmelig").decode()}
