@@ -8,8 +8,9 @@ from flask import Flask, Response, abort, redirect, render_template, request, se
 
 from monitor.api import DataError, Doffin
 from monitor.core import OSLO, ROOT, UNKNOWN, read_json
+from monitor.manual import FetchReplaced, fetch_latest
 from monitor.reports import norwegian_date
-from monitor.service import data_directory, run
+from monitor.service import data_directory
 
 app = Flask(__name__)
 # På Render settes hostnavn, passord og SECRET_KEY via miljøvariabler. Lokalt gjelder localhost uten passord.
@@ -107,14 +108,19 @@ def search():
 @app.post("/hent")
 def fetch():
     submitted = request.form.get("token", "").encode()
+    json_response = request.accept_mimetypes.best == "application/json"
     if not session.get("token") or not secrets.compare_digest(submitted, session["token"].encode()):
         abort(403)
     try:
-        _, folder = run()
+        folder = fetch_latest(session["token"], data_directory())
+    except FetchReplaced:
+        message = "En nyere henting i denne nettleseren har overtatt."
+        return ({"error": message} if json_response else dashboard(error=message)), 409
     except (DataError, OSError, ValueError) as exc:
         message = str(exc) if isinstance(exc, DataError) else "Kunne ikke lese innstillinger eller lagre rapporten."
-        return dashboard(error=message), 503
-    return redirect(url_for("show", key=folder.name), code=303)
+        return ({"error": message} if json_response else dashboard(error=message)), 503
+    report_url = url_for("show", key=folder.name)
+    return {"url": report_url} if json_response else redirect(report_url, code=303)
 
 
 @app.get("/last-ned/<key>/<ext>")

@@ -259,9 +259,13 @@ def test_dashboard(tmp_path,monkeypatch):
     assert client.post("/hent").status_code == 403
     with client.session_transaction() as session:
         token = session["token"]
-    with patch("app.run",side_effect=DataError("Doffin-nøkkel mangler")):
+    with patch("app.fetch_latest",side_effect=DataError("Doffin-nøkkel mangler")):
         assert client.post("/hent",data={"token":token}).status_code == 503
-    with patch("app.run",side_effect=lambda **kw: run(**kw,work=tmp_path,client=ExampleClient(),at=AT)):
+    json_headers = {"Accept": "application/json"}
+    with patch("app.fetch_latest", side_effect=web.FetchReplaced):
+        replaced = client.post("/hent", data={"token": token}, headers=json_headers)
+        assert replaced.status_code == 409 and "nyere henting" in replaced.json["error"]
+    with patch("app.fetch_latest",side_effect=lambda owner, work: run(work=work,client=ExampleClient(),at=AT)[1]):
         response = client.post("/hent",data={"token":token},follow_redirects=True)
         html = response.get_data(as_text=True)
         assert response.status_code == 200 and "Treff per fagområde" in html
@@ -273,6 +277,9 @@ def test_dashboard(tmp_path,monkeypatch):
             assert f'<a href="#n-{notice_id}" aria-label="Vis detaljer for {title}">Vis detaljer</a>' in html
             assert f'<details id="n-{notice_id}">' in html
         key = response.request.path.split("/")[-1]
+        with patch("app.fetch_latest", return_value=tmp_path / "output" / key):
+            latest = client.post("/hent", data={"token": token}, headers=json_headers)
+            assert latest.json == {"url": response.request.path}
         assert client.get(f"/last-ned/{key}/xlsx").data[:2] == b"PK"
         assert client.get(f"/last-ned/{key}/env").status_code == 404
         assert client.get("/").status_code == 200

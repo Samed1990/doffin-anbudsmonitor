@@ -130,7 +130,7 @@ Eksempelet dekker fem oppdiktede kunngjøringer. Fire ligger i rapportperioden, 
 | --- | --- |
 | Nøkkel mangler, 401 eller 403 | Kontroller filnavn, nøkkel og abonnement på Public. Start appen på nytt etter endringer. |
 | HTTP 429 eller ufullstendig rapport | Se avvik i rapporten. Prøv på nytt når Doffin er tilgjengelig. |
-| Meldingen «En henting pågår allerede» | La den andre kjøringen bli ferdig før du trykker igjen. |
+| En manuell henting tar lang tid | Trykk **Henter … Start på nytt**. Appen avbryter den forrige hentingen i samme nettleserøkt og viser rapporten fra den nye. |
 | Gmail-feil | Sjekk at Gmail API er aktivert og at samtykket fortsatt gjelder. Ved ubekreftet levering, sjekk Sendt i Gmail før nytt forsøk. |
 | Manglende sted, verdi eller frist | Åpne delkontraktene og original XML. «Ikke oppgitt» brukes når feltet ikke kan fastslås. |
 | Uventet null treff | Se om innhentingen er fullført, kontroller publiseringsdato og sammenlign med CPV-kodene i en konkret kunngjøring. |
