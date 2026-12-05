@@ -82,6 +82,26 @@ def fits_main_cpv(locations, matches, rules):
     return any(code[:2] in approved - GENERIC_DIVISIONS for code in mains)
 
 
+def worth_downloading(codes, rules):
+    """Nødvendig vilkår for fits_main_cpv ut fra søketreffets CPV-koder alene.
+
+    Hoved-CPV står bare i XML-en, og Doffin tillater få nedlastinger per minutt.
+    Alle kodene i treffet regnes derfor som mulig hoved-CPV, og en paraplykode
+    teller bare med en annen kode i samme divisjon.
+    """
+    codes = {cpv(code) for code in codes or [] if cpv(code)}
+    matches = find_matches([("Søketreff", "CPV", code) for code in sorted(codes)], rules, "")
+    strong = [m for m in matches if m["code"] not in UMBRELLA_CODES
+              or any(c != m["code"] and c[:2] == m["code"][:2] for c in codes)]
+    if not strong:
+        return False
+    if any(m["code"][:2] in DECISIVE_DIVISIONS for m in strong):
+        return True
+    approved = {code[:2] for group in rules["exact"].values() for code in group}
+    approved |= {prefix[:2] for prefix in rules["prefixes"]}
+    return any(code[:2] in approved - GENERIC_DIVISIONS for code in codes)
+
+
 def find_matches(locations, rules, description):
     matches = []
     for scope, kind, value in locations:

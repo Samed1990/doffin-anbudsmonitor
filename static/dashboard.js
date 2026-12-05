@@ -3,15 +3,42 @@ const button = form.querySelector("button");
 const buttonLabel = button.textContent;
 const message = document.querySelector("#fetch-message");
 let activeRequest = null;
+let poller = null;
+
+function stopStatus() {
+  clearInterval(poller);
+  poller = null;
+}
+
+function showStatus(status) {
+  if (!status.text) return;
+  const waiting = status.waiting ? ` Doffin begrenser antall kall. Venter ${status.waiting} s …` : "";
+  message.textContent = status.text + waiting;
+}
+
+function pollStatus(controller) {
+  stopStatus();
+  const tick = async () => {
+    try {
+      const response = await fetch(form.dataset.status, {headers: {Accept: "application/json"}});
+      const status = await response.json();
+      if (activeRequest === controller) showStatus(status);
+    } catch (error) {
+      // Neste forsøk viser statusen igjen. Selve hentingen påvirkes ikke.
+    }
+  };
+  poller = setInterval(tick, 1500);
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   activeRequest?.abort();
   const controller = new AbortController();
   activeRequest = controller;
-  message.textContent = "";
+  message.textContent = "Starter henting …";
   button.textContent = "Henter … Start på nytt";
   form.setAttribute("aria-busy", "true");
+  pollStatus(controller);
   try {
     const response = await fetch(form.action, {
       method: "POST",
@@ -30,6 +57,7 @@ form.addEventListener("submit", async (event) => {
   } finally {
     if (activeRequest === controller) {
       activeRequest = null;
+      stopStatus();
       button.textContent = buttonLabel;
       form.removeAttribute("aria-busy");
     }

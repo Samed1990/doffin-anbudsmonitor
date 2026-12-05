@@ -1,5 +1,6 @@
 """En kjøring fra søk til lokal rapport. Bare CLI kan be om e-post."""
 import os
+import time
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -9,14 +10,70 @@ from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
 from .api import AccessError, DataError, Doffin
-from .core import ACTIVE, OSLO, PLANNED, ROOT, find_matches, local_date, read_json, write_json
+from .core import ACTIVE, OSLO, PLANNED, ROOT, local_date, read_json, worth_downloading, write_json
 from .notices import build_notice
 
 
-def collect(client, start, end, focus, at, raw, rules, delivered=()):
+CACHE_SECONDS = 6 * 3600
+
+
+def _ignore(*args, **kwargs):
+    pass
+
+
+def _cached_xml(cache, notice_id):
+    if cache is None:
+        return None
+    path = cache / f"{notice_id}.xml"
+    try:
+        if time.time() - path.stat().st_mtime <= CACHE_SECONDS:
+            return path.read_bytes()
+    except OSError:
+        pass
+    return None
+
+
+def _store_xml(cache, notice_id, xml):
+    if cache is None:
+        return
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        temporary = cache / f"{notice_id}.tmp"
+        temporary.write_bytes(xml)
+        os.replace(temporary, cache / f"{notice_id}.xml")
+    except OSError:
+        pass
+
+
+def _prune(cache):
+    if cache is None:
+        return
+    try:
+        for path in cache.glob("*.xml"):
+            if time.time() - path.stat().st_mtime > CACHE_SECONDS:
+                path.unlink()
+    except OSError:
+        pass
+
+
+def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=None, cache=None):
+    """Hent og filtrer. `progress(tekst, ferdig, totalt, venter)` får løpende status.
+
+    `cache` er en mappe med nylig nedlastede og godkjente XML-filer. Doffin tillater få
+    nedlastinger per minutt, så gjenbruk er den største tidsbesparelsen ved nye forsøk."""
+    report = progress or _ignore
+    state = {"text": "Starter henting …", "done": None, "total": None}
+
+    def step(text, done=None, total=None):
+        state.update(text=text, done=done, total=total)
+        report(text, done, total, None)
+
+    client.on_wait = lambda seconds: report(state["text"], state["done"], state["total"], seconds)
+    _prune(cache)
     errors, records, hits = [], [], {}
-    day = start
+    day, days = start, (end - start).days + 1
     while day <= end:
+        step(f"Henter søkeresultater for {day.isoformat()} ({(day - start).days + 1} av {days}) …")
         try:
             hits.update(client.search(day, raw, errors))
         except AccessError:
@@ -24,6 +81,8 @@ def collect(client, start, end, focus, at, raw, rules, delivered=()):
         except DataError as exc:
             errors.append(f"{day}: {exc}")
         day += timedelta(days=1)
+    step(f"Hentet {len(hits)} kunngjøringer. Filtrerer etter CPV-koder …")
+    candidates = []
     for notice_id, hit in hits.items():
         try:
             published = local_date(hit.get("publicationDate"))
@@ -37,15 +96,28 @@ def collect(client, start, end, focus, at, raw, rules, delivered=()):
                     continue
             if notice_id in delivered:
                 continue
-            # Søketreffet har alle CPV-koder; unngå nedlasting av XML for treff som uansett ikke matcher.
+            # Søketreffet har alle CPV-koder; unngå nedlasting av XML for treff som uansett ikke kan matche.
             codes = hit.get("cpvCodes")
-            if codes and not find_matches([("Søketreff", "CPV", code) for code in codes], rules, ""):
+            if codes and not worth_downloading(codes, rules):
                 continue
-            xml = None
+            candidates.append((notice_id, hit, published))
+        except (ValueError, TypeError, AttributeError, KeyError, DataError) as exc:
+            reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
+            errors.append(f"{notice_id}: {reason}")
+    total = len(candidates)
+    for number, (notice_id, hit, published) in enumerate(candidates, 1):
+        step(f"{total} av {len(hits)} treffer CPV-kodene. Laster ned og sjekker detaljer {number} av {total}"
+             f" · {len(records)} relevante så langt …", number - 1, total)
+        try:
+            xml = _cached_xml(cache, notice_id)
+            reused = xml is not None
             try:
-                xml = client.detail(notice_id)
+                if not reused:
+                    xml = client.detail(notice_id)
                 (raw / f"{notice_id}.xml").write_bytes(xml)
                 record = build_notice(hit, xml, rules, at, published)
+                if not reused:
+                    _store_xml(cache, notice_id, xml)
             except AccessError:
                 raise
             except DataError as exc:
@@ -59,6 +131,7 @@ def collect(client, start, end, focus, at, raw, rules, delivered=()):
         except (ValueError, TypeError, AttributeError, KeyError, DataError) as exc:
             reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
             errors.append(f"{notice_id}: {reason}")
+    step(f"Sorterer {len(records)} relevante kunngjøringer …", total, total)
     records.sort(key=lambda row: (row["period"] == "Etterslep", row["status"] != ACTIVE,
                                   row["deadline"] or "9999", row["id"]))
     current = [r for r in records if r["period"] != "Etterslep"]
@@ -78,10 +151,12 @@ def data_directory():
     return Path(os.getenv("DOFFIN_DATA_DIR") or local)
 
 
-def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=None, at=None):
+def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=None, at=None,
+        progress=None, cache=None):
     from .mail import send_report
     from .reports import export
 
+    report_progress = progress or _ignore
     work = Path(work) if work else data_directory()
     settings = read_json(ROOT / "config/settings.json")
     rules = read_json(ROOT / "config/cpv_codes.json")
@@ -110,12 +185,14 @@ def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=No
             raw.mkdir(parents=True)
             try:
                 delivered = ledger["seen"] if send and automatic_period else ()
-                report = collect(client, start, end, focus, at, raw, rules, delivered)
+                report = collect(client, start, end, focus, at, raw, rules, delivered, progress, cache)
             finally:
                 if own_client:
                     client.session.close()
+            report_progress("Klargjør rapporten (HTML, Excel, CSV og JSON) …", None, None, None)
             export(report, folder)
             if send:
+                report_progress("Sender rapporten på e-post …", None, None, None)
                 send_report(report, folder, settings)
                 if report["complete"] and automatic_period:
                     ledger["last"] = end.isoformat()

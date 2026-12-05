@@ -13,6 +13,7 @@ from .core import local_date
 BASE = "https://api.doffin.no/public/v2"
 NOTICE_ID = re.compile(r"[0-9]{4}-[0-9]{5,8}")
 SEARCH_PAGE_SIZE = 100
+RATE_LIMIT_ATTEMPTS = 6
 
 
 class DataError(Exception):
@@ -40,19 +41,31 @@ class Doffin:
         if not key:
             raise AccessError("Doffin-nøkkel mangler. Sett DOFFIN_API_KEY og start programmet på nytt.")
         self.session = requests.Session()
+        self.on_wait = None  # Kalles med antall sekunder når Doffin ber oss vente.
         self.session.headers["Ocp-Apim-Subscription-Key"] = key
         retry = Retry(total=3, backoff_factor=1, status_forcelist=[429, *range(500, 600)],
                       allowed_methods={"GET"}, respect_retry_after_header=True, raise_on_status=False)
         self.session.mount(BASE + "/", HTTPAdapter(max_retries=retry))
 
     def get(self, path, params=None):
-        time.sleep(0.25)
-        try:
-            response = self.session.get(BASE + path, params=params, timeout=(8, 35),
-                                        headers={"Accept": "application/json" if params else "*/*"},
-                                        allow_redirects=False)
-        except requests.RequestException:
-            raise DataError("Nettverksfeil eller tidsavbrudd hos Doffin.") from None
+        for attempt in range(RATE_LIMIT_ATTEMPTS):
+            time.sleep(0.25)
+            try:
+                response = self.session.get(BASE + path, params=params, timeout=(8, 35),
+                                            headers={"Accept": "application/json" if params else "*/*"},
+                                            allow_redirects=False)
+            except requests.RequestException:
+                raise DataError("Nettverksfeil eller tidsavbrudd hos Doffin.") from None
+            if response.status_code != 429 or attempt == RATE_LIMIT_ATTEMPTS - 1:
+                break
+            # Doffin tillater få kall per minutt. Vent så lenge de ber om, og si fra til brukeren.
+            try:
+                wait = min(max(int(response.headers.get("Retry-After", 5)), 1), 60)
+            except (TypeError, ValueError):
+                wait = 5
+            if self.on_wait:
+                self.on_wait(wait)
+            time.sleep(wait)
         if response.status_code in (401, 403):
             raise AccessError(f"Doffin avviste API-tilgangen (HTTP {response.status_code}).")
         if response.status_code != 200:

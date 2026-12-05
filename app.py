@@ -8,7 +8,7 @@ from flask import Flask, Response, abort, redirect, render_template, request, se
 
 from monitor.api import DataError, Doffin
 from monitor.core import OSLO, ROOT, UNKNOWN, read_json
-from monitor.manual import FetchReplaced, fetch_latest
+from monitor.manual import FetchReplaced, fetch_latest, status as fetch_progress
 from monitor.reports import norwegian_date
 from monitor.service import data_directory
 
@@ -121,6 +121,12 @@ def fetch():
         return ({"error": message} if json_response else dashboard(error=message)), 503
     report_url = url_for("show", key=folder.name)
     return {"url": report_url} if json_response else redirect(report_url, code=303)
+
+
+@app.get("/hent/status")
+def fetch_status():
+    token = session.get("token")
+    return (fetch_progress(token) if token else None) or {"text": None}
 
 
 @app.get("/last-ned/<key>/<ext>")
