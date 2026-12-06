@@ -42,7 +42,7 @@ jobs:
         run: TZ=Europe/Oslo date '+GitHub startet den planlagte testen %d.%m.%Y kl. %T %Z.' >> "$GITHUB_STEP_SUMMARY"
 
   monitor:
-    if: github.ref_name == github.event.repository.default_branch && github.event.schedule != '0 11 6 12 *'
+    if: github.ref_name == github.event.repository.default_branch && (github.event.schedule != '0 11 6 12 *' || github.run_attempt == '1')
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -100,12 +100,19 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}
+          CLOCK_TEST: ${{ github.event.schedule == '0 11 6 12 *' }}
         run: |
           if [ -n "$FROM_DATE" ]; then
             python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
           else
             result=0
-            python main.py --send --once-per-day || result=$?
+            if [[ "$CLOCK_TEST" == "true" ]]; then
+              # Én ekstra statusmail er bestilt for denne datoen.
+              [[ "$(TZ=Europe/Oslo date +%F)" == "2026-12-06" ]] || exit 0
+              python main.py --send || result=$?
+            else
+              python main.py --send --once-per-day || result=$?
+            fi
             # Avslutningskode 2 betyr at den sendte rapporten har dataavvik.
             if [[ "$result" == 0 || "$result" == 2 ]] && test -f state/delivery.json; then
               echo "persist=true" >> "$GITHUB_OUTPUT"
