@@ -1,0 +1,19 @@
+name: Tidsplan-probe
+run-name: Probe ${{ github.event.schedule || github.event_name }}
+
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+    - cron: '5-59/10 * * * *'
+      timezone: Europe/Oslo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Startet $(date -u +%T) UTC. Tidsplan ${{ github.event.schedule }}"
