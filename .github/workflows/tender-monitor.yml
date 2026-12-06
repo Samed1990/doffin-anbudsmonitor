@@ -12,6 +12,10 @@ on:
       timezone: Europe/Oslo
   workflow_dispatch:
     inputs:
+      recover_clock_test:
+        description: Ettersend 11-testen for 6. desember dersom den mangler
+        type: boolean
+        default: false
       send_email:
         description: Send rapporten til konfigurert mottaker
         type: boolean
@@ -100,7 +104,7 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}
-          CLOCK_TEST: ${{ github.event.schedule == '0 11 6 12 *' }}
+          CLOCK_TEST: ${{ github.event.schedule == '0 11 6 12 *' || inputs.recover_clock_test }}
         run: |
           if [ -n "$FROM_DATE" ]; then
             python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
@@ -109,7 +113,15 @@ jobs:
             if [[ "$CLOCK_TEST" == "true" ]]; then
               # Én ekstra statusmail er bestilt for denne datoen.
               [[ "$(TZ=Europe/Oslo date +%F)" == "2026-12-06" ]] || exit 0
+              if test -f state/delivery.json && jq -e '.test_11_sent == "2026-12-06"' state/delivery.json >/dev/null; then
+                echo "11-rapporten er allerede sendt."
+                exit 0
+              fi
               python main.py --send || result=$?
+              if [[ "$result" == 0 || "$result" == 2 ]]; then
+                jq '.test_11_sent = "2026-12-06"' state/delivery.json > state/test-receipt.tmp
+                mv state/test-receipt.tmp state/delivery.json
+              fi
             else
               python main.py --send --once-per-day || result=$?
             fi
