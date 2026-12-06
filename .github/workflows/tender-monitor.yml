@@ -1,31 +1,24 @@
+
 name: Doffin anbudsmonitor
-run-name: ${{ github.event.schedule == '0 11 6 12 *' && 'Test av tidsplan 6. desember kl. 11.00' || 'Doffin anbudsmonitor' }}
+
+run-name: ${{ github.event_name == 'repository_dispatch' && 'Doffin - Power Automate' || inputs.send_email && 'Doffin - E-postutsendelse' || 'Doffin - Testkjøring' }}
 
 on:
-  schedule:
-    - cron: '15 8 * * *'
-      timezone: Europe/Oslo
-    - cron: '47 8 * * *'
-      timezone: Europe/Oslo
-    # Midlertidig kontroll av GitHubs tidsutløser 6. desember 2026.
-    - cron: '0 11 6 12 *'
-      timezone: Europe/Oslo
+  repository_dispatch:
+    types: [doffin_daily_report]
+
   workflow_dispatch:
     inputs:
-      recover_clock_test:
-        description: Ettersend 11-testen for 6. desember dersom den mangler
-        type: boolean
-        default: false
       send_email:
         description: Send rapporten til konfigurert mottaker
         type: boolean
         default: false
       from_date:
-        description: Første dato (ÅÅÅÅ-MM-DD). Tom = i går og i dag
+        description: Første dato (ÅÅÅÅ-MM-DD). Tom = Python håndterer datoene
         type: string
         default: ''
       to_date:
-        description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato; brukes bare sammen med første dato
+        description: Siste dato (ÅÅÅÅ-MM-DD). Tom = samme som første dato
         type: string
         default: ''
 
@@ -37,28 +30,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test-tidsplan:
-    if: github.event_name == 'schedule' && github.event.schedule == '0 11 6 12 *'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Bekreft tidspunktet fra GitHub
-        run: TZ=Europe/Oslo date '+GitHub startet den planlagte testen %d.%m.%Y kl. %T %Z.' >> "$GITHUB_STEP_SUMMARY"
-
   monitor:
-    if: github.ref_name == github.event.repository.default_branch && (github.event.schedule != '0 11 6 12 *' || github.run_attempt == '1')
+    if: github.ref_name == github.event.repository.default_branch
+
     runs-on: ubuntu-latest
     timeout-minutes: 180
+
     env:
-      LIVE: ${{ github.event_name == 'schedule' || inputs.send_email }}
+      LIVE: ${{ github.event_name == 'repository_dispatch' || inputs.send_email == true }}
+
     steps:
+      - name: Kjøringsinformasjon
+        run: |
+          echo "Trigger: ${{ github.event_name }}"
+          echo "Live delivery: $LIVE"
+          TZ=Europe/Oslo date '+Norsk tidspunkt: %d.%m.%Y kl. %T %Z'
+
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           cache: ''
+
       - name: Installer avhengigheter
         run: python -m pip install -r requirements.txt
 
@@ -69,8 +65,13 @@ jobs:
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}
         run: |
-          if [ -n "$FROM_DATE" ]; then python main.py --dry-run --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
-          else python main.py --dry-run; fi
+          if [ -n "$FROM_DATE" ]; then
+            python main.py --dry-run \
+              --from-date "$FROM_DATE" \
+              --to-date "${TO_DATE:-$FROM_DATE}"
+          else
+            python main.py --dry-run
+          fi
 
       - name: Gjenopprett kryptert leveringshistorikk
         if: env.LIVE == 'true'
@@ -86,10 +87,21 @@ jobs:
         env:
           STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
         run: |
-          test -n "$STATE_PASSWORD" || { echo "STATE_PASSWORD mangler."; exit 1; }
+          test -n "$STATE_PASSWORD" || {
+            echo "STATE_PASSWORD mangler."
+            exit 1
+          }
+
           mkdir -p state
+
           if test -f delivery.gpg; then
-            printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output state/delivery.json --decrypt delivery.gpg
+            printf '%s\n' "$STATE_PASSWORD" | gpg \
+              --batch \
+              --yes \
+              --pinentry-mode loopback \
+              --passphrase-fd 0 \
+              --output state/delivery.json \
+              --decrypt delivery.gpg
           else
             echo "Ingen tidligere cache. Bruker konfigurert etterslepsvindu."
           fi
@@ -104,31 +116,21 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}
-          CLOCK_TEST: ${{ github.event.schedule == '0 11 6 12 *' || inputs.recover_clock_test }}
         run: |
           if [ -n "$FROM_DATE" ]; then
-            python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
+            python main.py --send \
+              --from-date "$FROM_DATE" \
+              --to-date "${TO_DATE:-$FROM_DATE}"
           else
             result=0
-            if [[ "$CLOCK_TEST" == "true" ]]; then
-              # Én ekstra statusmail er bestilt for denne datoen.
-              [[ "$(TZ=Europe/Oslo date +%F)" == "2026-12-06" ]] || exit 0
-              if test -f state/delivery.json && jq -e '.test_11_sent == "2026-12-06"' state/delivery.json >/dev/null; then
-                echo "11-rapporten er allerede sendt."
-                exit 0
-              fi
-              python main.py --send || result=$?
-              if [[ "$result" == 0 || "$result" == 2 ]]; then
-                jq '.test_11_sent = "2026-12-06"' state/delivery.json > state/test-receipt.tmp
-                mv state/test-receipt.tmp state/delivery.json
-              fi
-            else
-              python main.py --send --once-per-day || result=$?
-            fi
-            # Avslutningskode 2 betyr at den sendte rapporten har dataavvik.
+
+            python main.py --send --once-per-day || result=$?
+
+            # Exit code 2 betyr at rapporten er sendt med dataavvik.
             if [[ "$result" == 0 || "$result" == 2 ]] && test -f state/delivery.json; then
               echo "persist=true" >> "$GITHUB_OUTPUT"
             fi
+
             exit "$result"
           fi
 
@@ -138,7 +140,14 @@ jobs:
         env:
           STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
         run: |
-          printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json
+          printf '%s\n' "$STATE_PASSWORD" | gpg \
+            --batch \
+            --yes \
+            --pinentry-mode loopback \
+            --passphrase-fd 0 \
+            --cipher-algo AES256 \
+            --output delivery.gpg \
+            --symmetric state/delivery.json
 
       - name: Behold kryptert historikk til neste kjøring
         if: ${{ !cancelled() && steps.encrypt.outcome == 'success' }}
