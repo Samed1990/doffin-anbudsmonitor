@@ -193,6 +193,30 @@ def test_delivery_state_and_manual_independence(tmp_path):
     assert manual["relevant"] == 4 and manual["catchup"] == 0
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_daily_reserve_uses_gmail_receipt(tmp_path, partial):
+    client = ExampleClient()
+    options = dict(send=True, once_per_day=True, work=tmp_path, client=client, at=AT)
+    with patch.object(client, "detail", wraps=client.detail) as detail, patch("monitor.mail.send_report") as send:
+        if partial:
+            detail.side_effect = DataError("XML utilgjengelig")
+        send.side_effect = DataError("Gmail utilgjengelig")
+        with pytest.raises(DataError):
+            run(**options)
+        send.side_effect = None
+        report, _ = run(**options)
+        assert report["complete"] != partial
+        ledger = read_json(tmp_path / "state/delivery.json")
+        assert ledger["sent_on"] == AT.date().isoformat()
+        assert bool(ledger["seen"]) != partial
+        with patch.object(client, "search") as search:
+            assert run(**options) == (None, None)
+            search.assert_not_called()
+        options["at"] = AT + timedelta(days=1)
+        assert run(**options)[0] is not None
+        assert send.call_count == 3
+
+
 def test_reports_and_email(tmp_path,monkeypatch):
     report = generate(tmp_path)
     assert report["fetched"] == 5 and report["active"] == 2 and report["planned"] == 1

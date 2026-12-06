@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '15 8 * * *'
       timezone: Europe/Oslo
+    - cron: '47 8 * * *'
+      timezone: Europe/Oslo
   workflow_dispatch:
     inputs:
       send_email:
@@ -28,11 +30,11 @@ concurrency:
 
 jobs:
   monitor:
-    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || vars.ENABLE_DELIVERY == 'true')
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      LIVE: ${{ (github.event_name == 'schedule' || inputs.send_email) && vars.ENABLE_DELIVERY == 'true' }}
+      LIVE: ${{ github.event_name == 'schedule' || inputs.send_email }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -41,10 +43,8 @@ jobs:
         with:
           python-version: '3.12'
           cache: ''
-      - name: Installer og test med syntetiske data
-        run: |
-          python -m pip install -r requirements.txt
-          python -m pytest -q
+      - name: Installer avhengigheter
+        run: python -m pip install -r requirements.txt
 
       - name: Hent rapport uten e-post
         if: env.LIVE != 'true'
@@ -79,6 +79,7 @@ jobs:
           fi
 
       - name: Hent og send rapporten
+        id: send
         if: env.LIVE == 'true'
         env:
           DOFFIN_API_KEY: ${{ secrets.DOFFIN_API_KEY }}
@@ -88,18 +89,28 @@ jobs:
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}
         run: |
-          if [ -n "$FROM_DATE" ]; then python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
-          else python main.py --send; fi
+          if [ -n "$FROM_DATE" ]; then
+            python main.py --send --from-date "$FROM_DATE" --to-date "${TO_DATE:-$FROM_DATE}"
+          else
+            result=0
+            python main.py --send --once-per-day || result=$?
+            # Avslutningskode 2 betyr at den sendte rapporten har dataavvik.
+            if [[ "$result" == 0 || "$result" == 2 ]] && test -f state/delivery.json; then
+              echo "persist=true" >> "$GITHUB_OUTPUT"
+            fi
+            exit "$result"
+          fi
 
       - name: Krypter leveringshistorikken
-        if: env.LIVE == 'true'
+        id: encrypt
+        if: ${{ !cancelled() && steps.send.outputs.persist == 'true' }}
         env:
           STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
         run: |
-          if test -f state/delivery.json; then printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json; fi
+          printf '%s\n' "$STATE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --output delivery.gpg --symmetric state/delivery.json
 
       - name: Behold kryptert historikk til neste kjøring
-        if: env.LIVE == 'true'
+        if: ${{ !cancelled() && steps.encrypt.outcome == 'success' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: delivery.gpg

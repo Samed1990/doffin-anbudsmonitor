@@ -152,7 +152,7 @@ def data_directory():
 
 
 def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=None, at=None,
-        progress=None, cache=None):
+        progress=None, cache=None, once_per_day=False):
     from .mail import send_report
     from .reports import export
 
@@ -162,6 +162,8 @@ def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=No
     rules = read_json(ROOT / "config/cpv_codes.json")
     at = (at or datetime.now(OSLO)).astimezone(OSLO)
     automatic_period = start is None and end is None
+    if once_per_day and (not send or not automatic_period):
+        raise DataError("Daglig levering krever --send uten valgte datoer.")
     focus = start or end or at.date()
     end = end or focus
     if focus > end or end > at.date():
@@ -172,6 +174,8 @@ def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=No
     try:
         with FileLock(str(state_dir / "monitor.lock"), timeout=0):
             ledger = read_json(state_path) if state_path.exists() else {"seen": {}, "last": None}
+            if once_per_day and ledger.get("sent_on", ledger["last"]) == end.isoformat():
+                return None, None
             start = focus
             if automatic_period and catch_up:
                 window = settings["catch_up_days"]
@@ -194,9 +198,11 @@ def run(start=None, end=None, *, send=False, catch_up=True, work=None, client=No
             if send:
                 report_progress("Sender rapporten på e-post …", None, None, None)
                 send_report(report, folder, settings)
-                if report["complete"] and automatic_period:
-                    ledger["last"] = end.isoformat()
-                    ledger["seen"].update({r["id"]: r["published"] for r in report["records"]})
+                if automatic_period:
+                    ledger["sent_on"] = end.isoformat()
+                    if report["complete"]:
+                        ledger["last"] = end.isoformat()
+                        ledger["seen"].update({r["id"]: r["published"] for r in report["records"]})
                     temporary = state_path.with_suffix(".tmp")
                     write_json(temporary, ledger)
                     os.replace(temporary, state_path)
