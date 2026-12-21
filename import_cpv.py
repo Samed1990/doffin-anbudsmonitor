@@ -27,6 +27,13 @@ def paragraphs(path):
         yield "".join(n.text or "" for n in paragraph.findall(".//{*}t")).strip()
 
 
+def read_wordlist(path):
+    lines = [line for line in paragraphs(path) if line]
+    if len(lines) < 3 or lines[0] != "Ordliste" or not lines[1].startswith("De vanligste uttrykkene"):
+        raise ValueError("Kontroller overskrift og innledning i ordlisten.")
+    return list(dict.fromkeys(lines[2:]))
+
+
 def read_search_terms(path, rules):
     profiles = {"sprinkler": "Sprinkler", "aqua og fiskeoppdrett": "Havbruk",
                 "sykkeltellere": "Samferdsel", "vvs - norge": "VVS",
@@ -75,6 +82,11 @@ def read_rules(path):
 
 
 if __name__ == "__main__":
+    wordlist = ROOT / "CPV - KUN ORDLISTE.docx"
+    if wordlist.exists():
+        words = read_wordlist(wordlist)
+        (ROOT / "config/ordliste.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
+        print(f"{len(words)} ord og fraser.")
     rules = read_rules(ROOT / "CPV.docx")
     suggestions = read_search_terms(ROOT / "CPV.docx", rules)
     (ROOT / "config/search_terms.json").write_text(

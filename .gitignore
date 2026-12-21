@@ -10,6 +10,7 @@ state/
 *.tmp
 *.local.json
 CPV.docx
+CPV - KUN ORDLISTE.docx
 gmail-client.json
 gmail-token.json
 client_secret*.json

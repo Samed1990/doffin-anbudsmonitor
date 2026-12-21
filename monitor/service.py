@@ -12,6 +12,7 @@ from filelock import FileLock, Timeout
 from .api import AccessError, DataError, Doffin
 from .core import ACTIVE, OSLO, PLANNED, ROOT, local_date, read_json, worth_downloading, write_json
 from .notices import build_notice
+from .wordlist import word_matches
 
 
 CACHE_SECONDS = 6 * 3600
@@ -81,7 +82,7 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
         except DataError as exc:
             errors.append(f"{day}: {exc}")
         day += timedelta(days=1)
-    step(f"Hentet {len(hits)} kunngjøringer. Filtrerer etter CPV-koder …")
+    step(f"Hentet {len(hits)} kunngjøringer. Sjekker CPV-koder og ordliste …")
     candidates = []
     for notice_id, hit in hits.items():
         try:
@@ -96,17 +97,17 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
                     continue
             if notice_id in delivered:
                 continue
-            # Søketreffet har alle CPV-koder; unngå nedlasting av XML for treff som uansett ikke kan matche.
+            words = word_matches([hit, *(hit.get("lots") or [])], "heading", "description")
             codes = hit.get("cpvCodes")
-            if codes and not worth_downloading(codes, rules):
+            if not words and codes and not worth_downloading(codes, rules):
                 continue
-            candidates.append((notice_id, hit, published))
+            candidates.append((notice_id, hit, published, words))
         except (ValueError, TypeError, AttributeError, KeyError, DataError) as exc:
             reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
             errors.append(f"{notice_id}: {reason}")
     total = len(candidates)
-    for number, (notice_id, hit, published) in enumerate(candidates, 1):
-        step(f"{total} av {len(hits)} treffer CPV-kodene. Laster ned og sjekker detaljer {number} av {total}"
+    for number, (notice_id, hit, published, words) in enumerate(candidates, 1):
+        step(f"{total} mulige treff av {len(hits)}. Laster ned og sjekker detaljer {number} av {total}"
              f" · {len(records)} relevante så langt …", number - 1, total)
         try:
             xml = _cached_xml(cache, notice_id)
@@ -115,14 +116,14 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
                 if not reused:
                     xml = client.detail(notice_id)
                 (raw / f"{notice_id}.xml").write_bytes(xml)
-                record = build_notice(hit, xml, rules, at, published)
+                record = build_notice(hit, xml, rules, at, published, words)
                 if not reused:
                     _store_xml(cache, notice_id, xml)
             except AccessError:
                 raise
             except DataError as exc:
                 errors.append(f"{notice_id}: {exc}")
-                record = build_notice(hit, None, rules, at, published)
+                record = build_notice(hit, None, rules, at, published, words)
             if record:
                 record["period"] = "Etterslep" if published < focus else "Rapportperiode"
                 records.append(record)
@@ -132,11 +133,16 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
             reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
             errors.append(f"{notice_id}: {reason}")
     step(f"Sorterer {len(records)} relevante kunngjøringer …", total, total)
-    records.sort(key=lambda row: (row["period"] == "Etterslep", row["status"] != ACTIVE,
+    records.sort(key=lambda row: (not row["matches"], row["period"] == "Etterslep", row["status"] != ACTIVE,
                                   row["deadline"] or "9999", row["id"]))
     current = [r for r in records if r["period"] != "Etterslep"]
     counts = Counter(category for r in records for category in r["categories"])
+    both = sum(bool(r["matches"] and r["words"]) for r in records)
+    extra = sum(not r["matches"] for r in records)
+    match_summary = (f"Søkt med både CPV-koder og ordliste. {len(records) - extra} CPV-treff, "
+                     f"hvorav {both} også traff ordlisten. {extra} ekstra treff fra ordlisten.")
     return dict(start=start.isoformat(), end=end.isoformat(), focus=focus.isoformat(),
+                match_summary=match_summary,
                 at=at.isoformat(timespec="seconds"), fetched=len(hits), errors=errors,
                 complete=not errors, records=records, categories=dict(counts.most_common()),
                 active=sum(r["status"] == ACTIVE for r in current), relevant=len(current),

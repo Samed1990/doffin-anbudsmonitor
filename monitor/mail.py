@@ -20,7 +20,7 @@ def build_message(r, folder, settings, sender, recipient):
     message["From"], message["To"] = sender, ", ".join(recipients(recipient))
     message["Date"] = formatdate(localtime=True)
     message["Message-ID"] = make_msgid()
-    title = f"Doffin | Bygg og anlegg | {norwegian_date(r['end'])} | {r['active']} nye relevante anbud"
+    title = f"Doffin | Bygg og anlegg | {norwegian_date(r['end'])} | {len(r['records'])} relevante treff"
     message["Subject"] = title if r["complete"] else "[Ufullstendig] " + title
     if not r["complete"]:
         summary = f"Ufullstendig datainnhenting. Antall avvik: {len(r['errors'])}."
@@ -29,7 +29,13 @@ def build_message(r, folder, settings, sender, recipient):
     else:
         summary = f"{r['relevant']} relevante i perioden, {r['active']} aktive og {r['catchup']} fra tidligere dager."
     lines = [summary, *r["errors"]]
-    lines.extend(f"{row['period']} | {row['title']} | {row['status']} | {row['url']}" for row in r["records"])
+    if r.get("match_summary"):
+        lines.append(r["match_summary"])
+    for row in r["records"]:
+        source = row.get("source", "CPV-kode")
+        if row.get("words"):
+            source += " · " + ", ".join(row["words"])
+        lines.append(f"{row['period']} | {row['title']} | {source} | {row['status']} | {row['url']}")
     message.set_content("\n".join(lines))
     message.add_alternative(TEMPLATES.get_template("email.html").render(r=r, summary=summary), subtype="html")
     if r["records"]:

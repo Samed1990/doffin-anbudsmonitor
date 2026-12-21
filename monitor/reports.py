@@ -13,7 +13,8 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from .core import ACTIVE, PLANNED, ROOT, UNKNOWN, write_json
 
 HEADERS = ["Periode", "Prosjekt / anskaffelse", "Oppdragsgiver", "Sted", "Kategori", "CPV-kode",
-           "Estimert verdi", "Publisert", "Tilbudsfrist", "Dager igjen", "Status", "Lenke til Doffin"]
+           "Estimert verdi", "Publisert", "Tilbudsfrist", "Dager igjen", "Status", "Lenke til Doffin",
+           "Treffgrunnlag", "Ord og fraser"]
 TEMPLATES = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html"]))
 
 
@@ -28,7 +29,8 @@ def overview(row):
     return [row["period"], row["title"], row["buyer"], row["place"], ", ".join(row["categories"]),
             ", ".join(row["codes"]), row["estimate"], date.fromisoformat(row["published"]),
             date.fromisoformat(row["deadline"]) if row["deadline"] else UNKNOWN,
-            row["days"] if row["days"] is not None else UNKNOWN, row["status"], row["url"]]
+            row["days"] if row["days"] is not None else UNKNOWN, row["status"], row["url"],
+            row.get("source", "CPV-kode"), ", ".join(row.get("words", []))]
 
 
 def safe_csv(value):

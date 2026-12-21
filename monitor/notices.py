@@ -7,6 +7,7 @@ from defusedxml.common import DefusedXmlException
 
 from .api import DataError
 from .core import UNKNOWN, classify, cpv, find_matches, fits_main_cpv, local_date
+from .wordlist import word_matches
 
 NS = {
     "a": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
@@ -102,7 +103,7 @@ def parse_xml(data):
     return fields, lots, locations, root.find(".//e:Changes", NS) is not None
 
 
-def build_notice(hit, xml, rules, at, published):
+def build_notice(hit, xml, rules, at, published, search_words):
     fields, lots, locations, changed = parse_xml(xml) if xml is not None else ({}, [], [], False)
     identified = {code for _, _, code in locations}
     for code in hit.get("cpvCodes") or []:
@@ -114,8 +115,15 @@ def build_notice(hit, xml, rules, at, published):
     terms = " ".join([title, description] + [lot.get("Prosjektnavn", "") + " " + lot.get("Beskrivelse", "") for lot in lots]
                      + [str(lot.get("heading") or "") + " " + str(lot.get("description") or "") for lot in search_lots])
     matches = find_matches(locations, rules, terms)
-    if not matches or not fits_main_cpv(locations, matches, rules):
+    if matches and not fits_main_cpv(locations, matches, rules):
+        matches = []
+    detail_words = word_matches([fields, *lots], "Prosjektnavn", "Beskrivelse")
+    words = list(dict.fromkeys(search_words + detail_words))
+    if not matches and not words:
         return None
+    source = "CPV-kode" if matches else "Ordliste"
+    if matches and words:
+        source = "Treff på både CPV-kode og ordliste"
     buyers = hit.get("buyer") or []
     amount = hit.get("estimatedValue") or {}
     estimate = (joined([amount["amount"], amount.get("currencyCode")]) if amount.get("amount") is not None
@@ -152,7 +160,7 @@ def build_notice(hit, xml, rules, at, published):
     status = classify(hit, days, changed, passed)
     if xml is None and status == "Aktiv konkurranse":
         status = "Uavklart – XML mangler"
-    return dict(id=hit["id"], title=title, description=description or UNKNOWN,
+    return dict(id=hit["id"], title=title, description=description or UNKNOWN, source=source, words=words,
                 buyer=joined(b.get("name") for b in buyers) or fields.get("Oppdragsgiver") or UNKNOWN,
                 place=fields.get("Sted") or joined(lot.get("Sted") for lot in lots) or fields.get("NUTS") or UNKNOWN,
                 estimate=estimate or UNKNOWN, published=published.isoformat(), deadline=end.isoformat() if end else None,

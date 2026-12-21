@@ -2,7 +2,7 @@
 <html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anbudsoversikt · Doffin-monitor</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script defer src="{{ url_for('static', filename='dashboard.js') }}"></script></head>
 <body><header class="mast"><div class="wrap nav"><a class="brand" href="/"><span class="mark" aria-hidden="true">▥</span> Anbudsmonitor</a><span>Doffin <span aria-hidden="true">/</span> Arbeidsflate</span></div></header>
-<main class="wrap"><section class="hero"><div><p class="eyebrow">MANUELL HENTING</p><h1>Anbudsoversikt</h1><p class="lead">Se hvilke kunngjøringer som treffer prosjektets CPV-koder.</p></div>
+<main class="wrap"><section class="hero"><div><p class="eyebrow">MANUELL HENTING</p><h1>Anbudsoversikt</h1><p class="lead">Hent kunngjøringer fra i dag og i går med prosjektets CPV-koder og ordliste.</p></div>
 <form action="/hent" method="post" id="fetch" data-status="{{ url_for('fetch_status') }}"><input type="hidden" name="token" value="{{ session.token }}"><button type="submit">↓ &nbsp; Hent anbud</button><small>{{ today|dato }} · Norsk tid</small><small id="fetch-message" role="status"></small></form></section>
 <form class="archive-search" action="{{ url_for('search') }}" method="get" role="search">
   <label for="search-query">Søk i Doffin</label>

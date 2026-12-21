@@ -1,6 +1,6 @@
 # Anbudsmonitor for Doffin
 
-Hent offentlige kunngjøringer, se hvilke av de 416 godkjente CPV-kodene som treffer, og åpne den aktuelle konkurransen på Doffin. Flask-knappen henter kunngjøringer fra i dag og i går og lager en rapport på PC-en. Kommandolinjen bruker samme kode og kan i tillegg sende rapporten som e-post.
+Hent offentlige kunngjøringer med 416 godkjente CPV-koder og 554 ord og fraser. Flask-knappen henter kunngjøringer fra i dag og i går og lager en rapport på PC-en. Kommandolinjen bruker samme filter og kan i tillegg sende rapporten som e-post.
 
 ## Prøv først
 
@@ -81,9 +81,13 @@ Første kommando søker i dag og i går, slik Flask-knappen gjør. Andre kommand
 
 **Tolking.** En publisert kunngjøring kan gjelde flere fagområder. Søylediagrammet teller en kunngjøring én gang per fagområde. En tildeling, avlysning, endring eller intensjonskunngjøring får egen status. En uavklart status telles separat fra aktive konkurranser. Opplysninger på lotnivå vises på delkontrakten. Ulike frister på ulike delkontrakter kan gi tom felles frist i oversikten. Stedsnavn og NUTS-koder gjengis slik de finnes i kilden. Systemet gjetter ikke kommune, fylke, valuta eller kontraktsbeløp.
 
-## CPV-reglene
+## CPV-koder og ordliste
 
-`config/cpv_codes.json` er generert fra Word-filen. Koder lagres som tekst, slik at eksempelvis `09320000` beholder sin første null. Fagprofiler som deler kode kan begge gi treff. Listen omfatter også varer, tjenester, arbeidsklær og havbruk. Fire grunnkoder i dokumentet er uttrykkelig merket «inkluderer underkoder». Der gjelder også kodeprefikset under grunnkoden. Søkeord i den tilknyttede verktøyprofilen kan utdype treffet. CPV avgjør inklusjon i tråd med prosjektkravet. Rene tekstprofiler starter aldri et treff alene.
+**Hent anbud** og e-postrapporten tar med kunngjøringer som treffer CPV-reglene, ordlisten eller begge. Hver Doffin-ID telles én gang. Treff på begge grunnlag merkes i CPV-gruppen. Rene ordlistetreff står sist i hver tabell, med de aktuelle ordene under **Vis detaljer**.
+
+`config/ordliste.txt` er hentet fra `CPV - KUN ORDLISTE.docx`. Ett uttrykk per linje sammenlignes med titler og beskrivelser i Doffins søkeresultat og delkontrakter. Hele ord og sammenhengende fraser teller uavhengig av bokstavstørrelse, tegnsetting og mellomrom. For kandidater som går videre til detaljkontroll, undersøkes også navn og beskrivelser i XML.
+
+`config/cpv_codes.json` er generert fra `CPV.docx`. Koder lagres som tekst, slik at eksempelvis `09320000` beholder sin første null. Fagprofiler som deler kode kan begge gi treff. Fire grunnkoder i dokumentet er uttrykkelig merket «inkluderer underkoder». Der gjelder også kodeprefikset under grunnkoden. Søkeord i den tilknyttede verktøyprofilen kan utdype treffet.
 
 | Nøkkel | Betydning |
 | --- | --- |
