@@ -79,3 +79,39 @@ document.addEventListener("click", (event) => {
 });
 window.addEventListener("hashchange", () => openDetails(location.hash));
 openDetails(location.hash);
+
+// Kun fullførte rapporter fra dagens dato i Oslo har data-report.
+// Doffin-ID-er lagres i nettleseren slik at en omstart på Render ikke nullstiller dagen.
+function markNewNotices(panel) {
+  const {report, day, generated} = panel.dataset;
+  const storageKey = "doffin.dailyNotices";
+  const badges = panel.querySelectorAll("[data-notice]");
+  let previous;
+  try {
+    previous = JSON.parse(localStorage.getItem(storageKey));
+  } catch {
+    // Rapporten skal fungere også med sperret eller ugyldig nettleserlagring.
+  }
+  const sameDay = previous?.day === day;
+  if (sameDay && Date.parse(previous.generated) > Date.parse(generated)) return;
+  const seen = new Set(sameDay ? previous.seen : []);
+  const added = new Set(sameDay && previous.report === report ? previous.added : []);
+  for (const badge of badges) {
+    const id = badge.dataset.notice;
+    if (sameDay && !seen.has(id)) added.add(id);
+    seen.add(id);
+    badge.hidden = !added.has(id);
+  }
+  if (added.size) {
+    const label = added.size === 1 ? "1 nytt treff" : `${added.size} nye treff`;
+    panel.querySelector("#new-count").textContent = ` · ${label} siden forrige henting`;
+  }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({day, report, generated, seen: [...seen], added: [...added]}));
+  } catch {
+    // Ingen lokal historikk tilgjengelig for neste henting.
+  }
+}
+
+const currentReport = document.querySelector("[data-report]");
+if (currentReport) markNewNotices(currentReport);

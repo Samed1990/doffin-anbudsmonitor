@@ -4,18 +4,26 @@
 <section class="metrics" aria-label="Rapporttall"><div><span>Hentede kunngjøringer</span><strong>{{ r.fetched }}</strong></div><div><span>Relevante i perioden</span><strong>{{ r.relevant }}</strong></div><div><span>Aktive i perioden</span><strong>{{ r.active }}</strong></div><div><span>Kommende i perioden</span><strong>{{ r.planned }}</strong></div></section>
 {% if r.categories %}<section class="panel"><h2>Treff per fagområde</h2><p class="meta">En kunngjøring kan treffe flere fagområder. Etterslep inngår i fordelingen.</p>
 <div class="chart">{% for name,count in r.categories.items() %}<div><label>{{ name }} <b>{{ count }}</b></label><meter aria-label="{{ name }}, {{ count }} kunngjøringer" min="0" max="{{ r.categories.values()|max }}" value="{{ count }}">{{ count }}</meter></div>{% endfor %}</div></section>{% endif %}
-<section class="panel"><div class="sectionhead"><h2>Kunngjøringer i søket</h2><span class="meta">{{ r.records|length }} treff{% if r.catchup %} · {{ r.catchup }} fra tidligere dager{% endif %}</span></div>
-{% if r.records %}<div class="tablewrap" tabindex="0" aria-label="Kunngjøringer i søket"><table><thead><tr>{% for h in ['Anskaffelse','Oppdragsgiver','Sted','Kategori og treffgrunnlag','CPV','Estimert verdi','Publisert','Tilbudsfrist','Dager igjen','Status','Mer info'] %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
+{% set compare = key and not r.demo and r.complete and r.at[:10] == today %}
+<section class="panel results-panel"{% if compare %} data-report="{{ key }}" data-day="{{ today }}" data-generated="{{ r.at }}"{% endif %}>
+<div class="sectionhead"><h2>Kunngjøringer i søket</h2><span class="meta">{{ r.records|length }} treff{% if r.catchup %} · {{ r.catchup }} fra tidligere dager{% endif %}<strong id="new-count" aria-live="polite"></strong></span></div>
+{% set headers = ['Anskaffelse','Oppdragsgiver','Sted','Kategori og treffgrunnlag','CPV','Estimert verdi','Publisert','Tilbudsfrist','Dager igjen','Status','Mer info'] %}
+{% if r.records %}<table class="report-table" aria-label="Kunngjøringer i søket">
+<thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
 {% for n in r.records %}<tr>
 <td>{% if n.url and not r.demo %}<a href="{{ n.url }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</td>
-<td>{{ n.buyer }}</td><td>{{ n.place }}</td>
-<td>{{ n.categories|join(', ') }}
+<td data-label="{{ headers[1] }}">{{ n.buyer }}</td>
+<td data-label="{{ headers[2] }}">{{ n.place }}</td>
+<td data-label="{{ headers[3] }}">{{ n.categories|join(', ') }}
 {% if n.words %}{% if n.categories %}<br>{% endif %}<strong>{{ n.source }}</strong><br><small>{{ n.words[:3]|join(', ') }}{% if n.words|length > 3 %} +{{ n.words|length - 3 }}{% endif %}</small>{% endif %}</td>
-<td>{{ n.codes|join(', ') or '–' }}</td><td>{{ n.estimate }}</td>
-<td>{{ n.published|dato }}{% if n.period == 'Etterslep' %}<br><small>Fra tidligere dager</small>{% endif %}</td>
-<td>{{ n.deadline|dato }}</td><td><span class="pill {{ 'neutral' if n.days is none or n.days < 0 else 'urgent' if n.days <= 3 else 'soon' if n.days <= 7 else 'later' }}">{{ n.days if n.days is not none else unknown }}</span></td><td>{{ n.status }}</td>
-<td><a href="#n-{{ n.id }}" aria-label="Vis detaljer for {{ n.title }}">Vis detaljer</a></td>
-</tr>{% endfor %}</tbody></table></div>
+<td data-label="{{ headers[4] }}">{{ n.codes|join(', ') or '–' }}</td>
+<td data-label="{{ headers[5] }}">{{ n.estimate }}</td>
+<td data-label="{{ headers[6] }}">{% if compare and n.published == today %}<span class="new-badge" data-notice="{{ n.id }}" hidden>Ny!</span>{% endif %}<time datetime="{{ n.published }}">{{ n.published|dato }}</time>{% if n.period == 'Etterslep' %}<br><small>Fra tidligere dager</small>{% endif %}</td>
+<td data-label="{{ headers[7] }}">{{ n.deadline|dato }}</td>
+<td data-label="{{ headers[8] }}"><span class="pill {{ 'neutral' if n.days is none or n.days < 0 else 'urgent' if n.days <= 3 else 'soon' if n.days <= 7 else 'later' }}">{{ n.days if n.days is not none else unknown }}</span></td>
+<td data-label="{{ headers[9] }}">{{ n.status }}</td>
+<td data-label="{{ headers[10] }}"><a href="#n-{{ n.id }}" aria-label="Vis detaljer for {{ n.title }}">Vis detaljer</a></td>
+</tr>{% endfor %}</tbody></table>
 {% elif r.complete %}<p>Ingen nye relevante kunngjøringer ble funnet i perioden.</p>{% else %}<p>Ingen bekreftede treff i den delen som ble hentet.</p>{% endif %}</section>
 {% if r.records %}<section class="panel"><h2>Detaljer og treffgrunnlag</h2>{% for n in r.records %}<details id="n-{{ n.id }}"><summary>{{ n.title }} <small>{{ n.id }}</small></summary><p class="multiline">{{ n.description }}</p>
 {% if n.words %}<h3>Treff i ordlisten</h3><p>{{ n.words|join(', ') }}</p>{% endif %}

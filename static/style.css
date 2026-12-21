@@ -19,7 +19,7 @@ body {
 }
 
 .wrap {
-    width: min(1320px, 92%);
+    width: min(1800px, 96%);
     margin: auto
 }
 
@@ -303,39 +303,72 @@ meter::-moz-meter-bar {
     background: #749b6c
 }
 
-.tablewrap {
-    overflow: auto
+.panel {
+    overflow-wrap: anywhere
+}
+
+.results-panel {
+    padding-inline: clamp(1rem, 1.4vw, 1.5rem)
 }
 
 table {
     border-collapse: collapse;
+    table-layout: fixed;
     width: 100%;
-    font-size: .86rem
+    font-size: clamp(.84rem, .94vw, .94rem);
+    line-height: 1.45
 }
 
 th,
 td {
     text-align: left;
-    padding: .8rem .65rem;
+    padding: .8rem clamp(.35rem, .45vw, .55rem);
     border-bottom: 1px solid var(--line);
     vertical-align: top
 }
 
 th {
     background: #f1f3e9;
-    font-weight: 600;
-    white-space: nowrap
-}
-
-td:first-child {
-    min-width: 13rem;
     font-weight: 600
 }
 
+td:first-child {
+    font-weight: 600
+}
+
+.report-table th:nth-child(1) { width: 15% }
+.report-table th:nth-child(2) { width: 10% }
+.report-table th:nth-child(3) { width: 7% }
+.report-table th:nth-child(4) { width: 13% }
+.report-table th:nth-child(5) { width: 7% }
+.report-table th:nth-child(6) { width: 8.5% }
+.report-table th:nth-child(7) { width: 10.5% }
+.report-table th:nth-child(8) { width: 8% }
+.report-table th:nth-child(9) { width: 7% }
+.report-table th:nth-child(10) { width: 8.5% }
+.report-table th:nth-child(11) { width: 5.5% }
+.search-table th:nth-child(1) { width: 32% }
+.search-table th:nth-child(3) { width: 7rem }
+
+.new-badge {
+    margin-right: .35em;
+    padding: .12em .4em;
+    border-radius: .3rem;
+    font-weight: 700;
+    font-size: .88em;
+    color: #fff;
+    background: #146348
+}
+
+#new-count {
+    color: var(--green)
+}
+
 .pill {
-    padding: .2rem .55rem;
+    display: inline-block;
+    padding: .18rem .45rem;
     border-radius: 1rem;
-    white-space: nowrap
+    text-align: center
 }
 
 .urgent {
@@ -400,6 +433,73 @@ footer {
     padding: 1rem 0 2rem;
     border-top: 1px solid var(--line);
     margin-top: 2rem !important
+}
+
+/* Behold alle felt i samme radgruppe når elleve kolonner blir for smale. */
+@media (max-width: 77rem) {
+    .report-table {
+        --columns: 5
+    }
+}
+
+@media (max-width: 60rem) {
+    .report-table {
+        --columns: 3
+    }
+}
+
+@media (max-width: 44rem) {
+    .report-table, .search-table {
+        --columns: 2
+    }
+    .search-table td:last-child {
+        grid-column: 1 / -1
+    }
+}
+
+@media (max-width: 77rem) {
+    .report-table, .report-table tbody {
+        display: block
+    }
+}
+
+@media (max-width: 44rem) {
+    .search-table, .search-table tbody {
+        display: block
+    }
+}
+
+@media (max-width: 77rem) {
+    .report-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden
+    }
+}
+
+@media (max-width: 44rem) {
+    .search-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden
+    }
+}
+
+@media (max-width: 77rem) {
+    .report-table tr, .search-table tr {
+        display: var(--row-layout, table-row)
+    }
+    .report-table {
+        --row-layout: grid
+    }
+    tr {
+        grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+        gap: .8rem 1rem
+    }
 }
 
 @media(max-width:700px) {
