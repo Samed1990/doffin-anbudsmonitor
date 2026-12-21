@@ -11,6 +11,7 @@ from monitor.core import OSLO, ROOT, UNKNOWN, read_json
 from monitor.manual import FetchReplaced, fetch_latest, status as fetch_progress
 from monitor.reports import norwegian_date
 from monitor.service import data_directory
+from monitor.wordlist import CORRECTIONS
 
 app = Flask(__name__)
 # På Render settes hostnavn, passord og SECRET_KEY via miljøvariabler. Lokalt gjelder localhost uten passord.
@@ -20,7 +21,10 @@ app.config.update(SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32), T
                   SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=DEPLOYED, MAX_CONTENT_LENGTH=4096)
 app.jinja_env.filters["dato"] = norwegian_date
 RUN = re.compile(r"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}")
-SEARCH_TERMS = read_json(ROOT / "config/search_terms.json")
+SEARCH_TERMS = {
+    group: list(dict.fromkeys(CORRECTIONS.get(word, word) for word in words))
+    for group, words in read_json(ROOT / "config/search_terms.json").items()
+}
 
 
 @app.before_request
@@ -53,6 +57,8 @@ def dashboard(key=None, error=None, **search_context):
         if not path.is_file():
             abort(404)
         report = read_json(path)
+        # Eldre rapporter var gruppert etter treffgrunnlag. Behold rekkefølgen innen hver dato.
+        report["records"].sort(key=lambda row: row["published"], reverse=True)
     session.setdefault("token", secrets.token_urlsafe(24))
     return render_template("dashboard.html", r=report, key=key, error=error, unknown=UNKNOWN,
                            today=datetime.now(OSLO).date().isoformat(), suggestions=SEARCH_TERMS, **search_context)

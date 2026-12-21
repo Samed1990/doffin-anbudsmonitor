@@ -83,9 +83,11 @@ Første kommando søker i dag og i går, slik Flask-knappen gjør. Andre kommand
 
 ## CPV-koder og ordliste
 
-**Hent anbud** og e-postrapporten tar med kunngjøringer som treffer CPV-reglene, ordlisten eller begge. Hver Doffin-ID telles én gang. Treff på begge grunnlag merkes i CPV-gruppen. Rene ordlistetreff står sist i hver tabell, med de aktuelle ordene under **Vis detaljer**.
+**Hent anbud** og e-postrapporten viser alle treff i én liste med nyeste publisering øverst. Når Doffin oppgir klokkeslett, brukes det til å sortere innenfor dagen. Treff med bare dato sorteres som ved midnatt norsk tid. Ved likt tidspunkt sorteres Doffin-ID synkende. Treffgrunnlag, status og frist påvirker ikke rekkefølgen. Hver Doffin-ID telles én gang, også når både CPV og ordliste gir treff.
 
 `config/ordliste.txt` er hentet fra `CPV - KUN ORDLISTE.docx`. Ett uttrykk per linje sammenlignes med titler og beskrivelser i Doffins søkeresultat og delkontrakter. Hele ord og sammenhengende fraser teller uavhengig av bokstavstørrelse, tegnsetting og mellomrom. For kandidater som går videre til detaljkontroll, undersøkes også navn og beskrivelser i XML.
+
+`config/ordliste_rettelser.json` kobler opprinnelige uttrykk til rettede former. Begge skrivemåtene gir treff, men rapporten viser den rettede formen bare én gang. Dette gjelder også etter ny import av Word-filen. «Kjeler» er beholdt fordi CPV 44621220 gjelder kjeler til sentralvarmeanlegg.
 
 `config/cpv_codes.json` er generert fra `CPV.docx`. Koder lagres som tekst, slik at eksempelvis `09320000` beholder sin første null. Fagprofiler som deler kode kan begge gi treff. Fire grunnkoder i dokumentet er uttrykkelig merket «inkluderer underkoder». Der gjelder også kodeprefikset under grunnkoden. Søkeord i den tilknyttede verktøyprofilen kan utdype treffet.
 

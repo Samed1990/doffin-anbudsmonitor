@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
 from .api import AccessError, DataError, Doffin
-from .core import ACTIVE, OSLO, PLANNED, ROOT, local_date, read_json, worth_downloading, write_json
+from .core import ACTIVE, OSLO, PLANNED, ROOT, read_json, worth_downloading, write_json
 from .notices import build_notice
 from .wordlist import word_matches
 
@@ -84,23 +84,24 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
         day += timedelta(days=1)
     step(f"Hentet {len(hits)} kunngjøringer. Sjekker CPV-koder og ordliste …")
     candidates = []
+    publication_times = {}
     for notice_id, hit in hits.items():
         try:
-            published = local_date(hit.get("publicationDate"))
-            if published is None:
+            if not hit.get("publicationDate"):
                 raise DataError("Publiseringsdato mangler.")
+            stamp = datetime.fromisoformat(hit["publicationDate"])
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=OSLO)
+            published = stamp.astimezone(OSLO).date()
             if not start <= published <= end:
                 raise DataError("Publiseringsdato utenfor søkeperioden.")
-            if "T" in hit["publicationDate"]:
-                stamp = datetime.fromisoformat(hit["publicationDate"])
-                if (stamp if stamp.tzinfo else stamp.replace(tzinfo=OSLO)) > at:
-                    continue
-            if notice_id in delivered:
+            if stamp > at or notice_id in delivered:
                 continue
             words = word_matches([hit, *(hit.get("lots") or [])], "heading", "description")
             codes = hit.get("cpvCodes")
             if not words and codes and not worth_downloading(codes, rules):
                 continue
+            publication_times[notice_id] = stamp.timestamp()
             candidates.append((notice_id, hit, published, words))
         except (ValueError, TypeError, AttributeError, KeyError, DataError) as exc:
             reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
@@ -133,8 +134,8 @@ def collect(client, start, end, focus, at, raw, rules, delivered=(), progress=No
             reason = str(exc) if isinstance(exc, DataError) else "Ukjent dato eller feltformat."
             errors.append(f"{notice_id}: {reason}")
     step(f"Sorterer {len(records)} relevante kunngjøringer …", total, total)
-    records.sort(key=lambda row: (not row["matches"], row["period"] == "Etterslep", row["status"] != ACTIVE,
-                                  row["deadline"] or "9999", row["id"]))
+    # Nyeste først uansett treffgrunnlag. Ved lik tid brukes Doffin-ID.
+    records.sort(key=lambda row: (publication_times[row["id"]], row["id"]), reverse=True)
     current = [r for r in records if r["period"] != "Etterslep"]
     counts = Counter(category for r in records for category in r["categories"])
     both = sum(bool(r["matches"] and r["words"]) for r in records)
